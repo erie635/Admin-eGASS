@@ -35,10 +35,10 @@ export default function CompanyFuelStock() {
         console.log('Firestore persistence enabled for Company Fuel Stock');
         setIsFirestoreReady(true);
       } catch (err) {
-        if (err.code === 'failed-precondition') {
+        if ((err as any).code === 'failed-precondition') {
           console.warn('Persistence failed: Multiple tabs open');
           setIsFirestoreReady(true);
-        } else if (err.code === 'unimplemented') {
+        } else if ((err as any).code === 'unimplemented') {
           console.warn('Persistence not supported by browser');
           setIsFirestoreReady(true);
         } else {
@@ -248,13 +248,13 @@ export default function CompanyFuelStock() {
     return Object.values(fuelStock).reduce((sum, val) => sum + val, 0);
   };
 
-  const calculatePercentage = (type) => {
-    const amount = fuelStock[type] || 0;
+  const calculatePercentage = (type: any) => {
+    const amount = (fuelStock as any)[type] || 0;
     const capacity = 100000; // Each tank has 100,000L capacity
     return Math.min((amount / capacity) * 100, 100);
   };
 
-  const getStatus = (type) => {
+  const getStatus = (type: any) => {
     const percentage = calculatePercentage(type);
     if (percentage >= 100) return { label: 'FULL', color: 'text-red-600', bg: 'bg-red-100' };
     if (percentage >= 80) return { label: 'Full', color: 'text-green-600', bg: 'bg-green-100' };
@@ -407,7 +407,7 @@ export default function CompanyFuelStock() {
                 {Object.keys(fuelStock).map((fuelType) => {
                   const status = getStatus(fuelType);
                   const percentage = calculatePercentage(fuelType);
-                  const amount = fuelStock[fuelType] || 0;
+                  const amount = (fuelStock as any)[fuelType] || 0;
                   const isFull = percentage >= 100;
                   
                   return (
@@ -504,3 +504,8 @@ export default function CompanyFuelStock() {
     </div>
   );
 }
+
+
+
+
+

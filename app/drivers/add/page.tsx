@@ -268,7 +268,7 @@ export default function AddDriver() {
     }
   }, [checkAuthEmailExists, networkError]);
 
-  const handleChange = useCallback((e) => {
+  const handleChange = useCallback((e: any) => {
     const { name, value, type } = e.target;
     const newValue = type === 'checkbox' ? e.target.checked : value;
 
@@ -325,7 +325,7 @@ export default function AddDriver() {
     }
   }, [formData.password, formData.confirmPassword, checkEmailExists]);
 
-  const handleFuelChange = useCallback((fuelType, value) => {
+  const handleFuelChange = useCallback((fuelType: any, value: any) => {
     let cleanValue = value;
     if (cleanValue.startsWith('0') && cleanValue.length > 1) {
       cleanValue = cleanValue.replace(/^0+/, '');
@@ -339,7 +339,7 @@ export default function AddDriver() {
     }));
   }, []);
 
-  const handleFuelBlur = useCallback((fuelType, value) => {
+  const handleFuelBlur = useCallback((fuelType: any, value: any) => {
     const numValue = parseFloat(value) || 0;
     setFormData(prev => ({
       ...prev,
@@ -351,7 +351,7 @@ export default function AddDriver() {
   }, []);
 
   // ========== PHOTO SELECTION ==========
-  const handleFileSelect = useCallback((e) => {
+  const handleFileSelect = useCallback((e: any) => {
     const file = e.target.files?.[0];
     if (!file) {
       toast.error('No file selected');
@@ -506,7 +506,7 @@ export default function AddDriver() {
   }, [checkAuthEmailExists]);
 
   // ========== SUBMIT FORM - ADDS TO FIRESTORE WITH AUTH UID ==========
-  const handleSubmit = useCallback(async (e) => {
+  const handleSubmit = useCallback(async (e: any) => {
     e.preventDefault();
 
     // Validate required fields
@@ -652,7 +652,7 @@ export default function AddDriver() {
       };
 
       // STEP: Create driver document with AUTH UID as document ID (Matching Flutter)
-      const driverRef = doc(db, 'drivers', authUid);
+      const driverRef = doc(db, 'drivers', authUid as string);
       await setDoc(driverRef, driverData);
 
       console.log('âœ… Driver created with Auth UID:', authUid);
@@ -661,7 +661,7 @@ export default function AddDriver() {
       if (selectedFile) {
         setUploadingPhoto(true);
         try {
-          const photoURL = await uploadDriverPhoto(authUid);
+          const photoURL = await uploadDriverPhoto(authUid as string);
           if (photoURL) {
             await updateDoc(driverRef, {
               photoURL: photoURL,
@@ -1055,7 +1055,7 @@ export default function AddDriver() {
                       type="number"
                       className={`w-full px-4 py-2.5 border ${userBackground === 'dark' ? 'bg-gray-700 text-white border-gray-600' : 'bg-white border-gray-300'} rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-base`}
                       placeholder="0"
-                      value={formData.remainingFuel[fuelType] || ''}
+                      value={(formData.remainingFuel as any)[fuelType] || ''}
                       onChange={(e) => handleFuelChange(fuelType, e.target.value)}
                       onBlur={(e) => handleFuelBlur(fuelType, e.target.value)}
                       step="0.01"
@@ -1235,6 +1235,10 @@ export default function AddDriver() {
     </div>
   );
 }
+
+
+
+
 
 
 

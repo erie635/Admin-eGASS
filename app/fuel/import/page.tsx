@@ -17,9 +17,9 @@ const TANK_CAPACITY = {
 };
 
 // Validation function (reusable)
-const validateFuelImport = (fuelType, litres, currentStock) => {
-  const capacity = TANK_CAPACITY[fuelType] || 0;
-  const currentAmount = currentStock[fuelType] || 0;
+const validateFuelImport = (fuelType: any, litres: any, currentStock: any) => {
+  const capacity = (TANK_CAPACITY as any)[fuelType] || 0;
+  const currentAmount = (currentStock as any)[fuelType] || 0;
 
   if (currentAmount > capacity) {
     throw new Error(`${fuelType} tank contains invalid value (${currentAmount.toFixed(1)}L). Maximum allowed is ${capacity}L. Please fix the stock first.`);
@@ -108,13 +108,13 @@ export default function ImportFuel() {
   }, [formData.litres, formData.costPerLitre]);
 
   // Handle form changes
-  const handleChange = useCallback((e) => {
+  const handleChange = useCallback((e: any) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
   }, []);
 
   // Main submit handler
-  const handleSubmit = useCallback(async (e) => {
+  const handleSubmit = useCallback(async (e: any) => {
     e.preventDefault();
     setLoading(true);
 
@@ -281,7 +281,7 @@ export default function ImportFuel() {
 
     } catch (error) {
       console.error('Error importing fuel:', error);
-      toast.error(error.message || 'Failed to import fuel');
+      toast.error((error as any).message || 'Failed to import fuel');
     } finally {
       setLoading(false);
     }
@@ -422,4 +422,9 @@ export default function ImportFuel() {
     </div>
   );
 }
+
+
+
+
+
 

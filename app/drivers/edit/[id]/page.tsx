@@ -2347,26 +2347,26 @@ export default function EditDriver() {
                   </div>
                  
                   {/* âœ… Sentiment Breakdown - Shows positive, negative, moderate feedback counts */}
-                  {(driver.sentimentPositive > 0 || driver.sentimentNegative > 0 || driver.sentimentModerate > 0) && (
+                  {((driver.sentimentPositive ?? 0) > 0 || (driver.sentimentNegative ?? 0) > 0 || (driver.sentimentModerate ?? 0) > 0) && (
                     <div className="mt-3">
                       <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'} mb-1`}>Sentiment Analysis</p>
                       <div className="flex flex-wrap gap-2">
-                        {driver.sentimentPositive > 0 && (
+                        {(driver.sentimentPositive ?? 0) > 0 && (
                           <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">
                             ðŸ‘ Positive: {driver.sentimentPositive}
                           </span>
                         )}
-                        {driver.sentimentNegative > 0 && (
+                        {(driver.sentimentNegative ?? 0) > 0 && (
                           <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium">
                             ðŸ‘Ž Negative: {driver.sentimentNegative}
                           </span>
                         )}
-                        {driver.sentimentModerate > 0 && (
+                        {(driver.sentimentModerate ?? 0) > 0 && (
                           <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-sm font-medium">
                             ðŸ“Š Moderate: {driver.sentimentModerate}
                           </span>
                         )}
-                        {driver.sentimentNeutral > 0 && (
+                        {(driver.sentimentNeutral ?? 0) > 0 && (
                           <span className="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm font-medium">
                             ðŸ˜ Neutral: {driver.sentimentNeutral}
                           </span>
@@ -2670,6 +2670,7 @@ export default function EditDriver() {
     </div>
   );
 }
+
 
 
 

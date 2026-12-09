@@ -7,7 +7,7 @@ import { collection, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/fire
 import toast from 'react-hot-toast';
 
 export default function UsersPage() {
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -16,14 +16,14 @@ export default function UsersPage() {
         id: doc.id,
         ...(doc.data() as any)
       }));
-      setUsers(usersData);
+      setUsers(usersData as any);
       setLoading(false);
     });
 
     return () => unsubscribe();
   }, []);
 
-  const updateRole = async (userId, newRole) => {
+  const updateRole = async (userId: any, newRole: any) => {
     try {
       await updateDoc(doc(db, 'users', userId), { role: newRole });
       toast.success('User role updated successfully');
@@ -33,7 +33,7 @@ export default function UsersPage() {
     }
   };
 
-  const deleteUser = async (userId) => {
+  const deleteUser = async (userId: any) => {
     if (!confirm('Are you sure you want to delete this user?')) return;
     try {
       await deleteDoc(doc(db, 'users', userId));
@@ -116,4 +116,8 @@ export default function UsersPage() {
     </div>
   );
 }
+
+
+
+
 

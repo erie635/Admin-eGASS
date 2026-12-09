@@ -1,4 +1,4 @@
-// app/users/page.js
+﻿// app/users/page.js
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -14,7 +14,7 @@ export default function UsersPage() {
     const unsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
       const usersData = snapshot.docs.map(doc => ({
         id: doc.id,
-        ...doc.data()
+        ...(doc.data() as any)
       }));
       setUsers(usersData);
       setLoading(false);
@@ -74,7 +74,7 @@ export default function UsersPage() {
             <tbody className="divide-y divide-gray-200">
               {users.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="px-6 py-8 text-center text-gray-500">
+                  <td colSpan={5} className="px-6 py-8 text-center text-gray-500">
                     No users found
                   </td>
                 </tr>
@@ -116,3 +116,4 @@ export default function UsersPage() {
     </div>
   );
 }
+

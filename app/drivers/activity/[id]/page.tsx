@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -258,11 +258,7 @@ export default function DriverActivityPage({ params }: { params: { id: string } 
       const week = calculateActivityForPeriod(allHistory, 'week', currentStatus);
       const month = calculateActivityForPeriod(allHistory, 'month', currentStatus);
 
-      setActivityData({
-        today,
-        week,
-        month
-      });
+      setActivityData({ today, week, month } as any);
 
     } catch (error) {
       console.error('Error fetching driver activity:', error);
@@ -292,7 +288,7 @@ export default function DriverActivityPage({ params }: { params: { id: string } 
   };
 
   const getStatusText = (isOnline: boolean): string => {
-    return isOnline ? '🟢 Online' : '⚪ Offline';
+    return isOnline ? 'ðŸŸ¢ Online' : 'âšª Offline';
   };
 
   if (loading) {
@@ -329,14 +325,14 @@ export default function DriverActivityPage({ params }: { params: { id: string } 
             href={`/drivers/edit/${params.id}`}
             className="text-sm text-blue-600 hover:text-blue-800 flex items-center space-x-1"
           >
-            <span>✏️</span>
+            <span>âœï¸</span>
             <span>Edit Driver</span>
           </Link>
           <Link 
             href="/drivers" 
             className="text-sm text-gray-500 hover:text-gray-700 flex items-center space-x-1"
           >
-            <span>←</span>
+            <span>â†</span>
             <span>Back to Drivers</span>
           </Link>
         </div>
@@ -372,13 +368,13 @@ export default function DriverActivityPage({ params }: { params: { id: string } 
           <h3 className="text-sm font-medium text-gray-500 mb-4">Today</h3>
           <div className="space-y-3">
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600">🟢 Online</span>
+              <span className="text-sm text-gray-600">ðŸŸ¢ Online</span>
               <span className="text-sm font-medium text-green-600">
                 {activityData.today.onlineCount} times
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600">⚪ Offline</span>
+              <span className="text-sm text-gray-600">âšª Offline</span>
               <span className="text-sm font-medium text-red-600">
                 {activityData.today.offlineCount} times
               </span>
@@ -409,13 +405,13 @@ export default function DriverActivityPage({ params }: { params: { id: string } 
           <h3 className="text-sm font-medium text-gray-500 mb-4">This Week</h3>
           <div className="space-y-3">
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600">🟢 Online</span>
+              <span className="text-sm text-gray-600">ðŸŸ¢ Online</span>
               <span className="text-sm font-medium text-green-600">
                 {activityData.week.onlineCount} times
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600">⚪ Offline</span>
+              <span className="text-sm text-gray-600">âšª Offline</span>
               <span className="text-sm font-medium text-red-600">
                 {activityData.week.offlineCount} times
               </span>
@@ -446,13 +442,13 @@ export default function DriverActivityPage({ params }: { params: { id: string } 
           <h3 className="text-sm font-medium text-gray-500 mb-4">This Month</h3>
           <div className="space-y-3">
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600">🟢 Online</span>
+              <span className="text-sm text-gray-600">ðŸŸ¢ Online</span>
               <span className="text-sm font-medium text-green-600">
                 {activityData.month.onlineCount} times
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-sm text-gray-600">⚪ Offline</span>
+              <span className="text-sm text-gray-600">âšª Offline</span>
               <span className="text-sm font-medium text-red-600">
                 {activityData.month.offlineCount} times
               </span>
@@ -496,7 +492,7 @@ export default function DriverActivityPage({ params }: { params: { id: string } 
         <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
           <p className="text-sm text-gray-500">Current Status</p>
           <p className="text-2xl font-bold">
-            {driver.isOnline ? '🟢 Online' : '⚪ Offline'}
+            {driver.isOnline ? 'ðŸŸ¢ Online' : 'âšª Offline'}
           </p>
         </div>
         <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
@@ -542,7 +538,7 @@ export default function DriverActivityPage({ params }: { params: { id: string } 
                   <div key={index} className="flex items-center justify-between py-3 border-b border-gray-100 last:border-0">
                     <div className="flex items-center space-x-3">
                       <span className={isOnline ? 'text-green-500' : 'text-red-500'}>
-                        {isOnline ? '🟢' : '⚪'}
+                        {isOnline ? 'ðŸŸ¢' : 'âšª'}
                       </span>
                       <span className="text-sm font-medium">
                         {isOnline ? 'Went Online' : 'Went Offline'}

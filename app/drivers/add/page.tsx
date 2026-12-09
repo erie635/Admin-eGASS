@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -132,18 +132,28 @@ export default function AddDriver() {
   const checkAuthEmailExists = useCallback(async (email: string) => {
     if (!email || email.trim() === '') {
       setEmailAvailabilityMessage('');
+      setEmailValidFormat(false);
+      setEmailCheckComplete(false);
+      setAuthEmailExists(false);
+      setIsEmailVerified(false);
       return false;
     }
 
     const emailTrimmed = email.trim();
 
-    // Simple regex validation for email format
+    // Validate the email format before calling Firebase Authentication.
+    // Firebase can still return auth/invalid-email for values that pass a
+    // basic browser-side check, so invalid-email is handled safely below too.
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(emailTrimmed)) {
       setEmailValidFormat(false);
-      setEmailAvailabilityMessage('⚠️ Please enter a valid email address');
+      setEmailCheckComplete(false);
+      setAuthEmailExists(false);
+      setIsEmailVerified(false);
+      setEmailAvailabilityMessage('âš ï¸ Please enter a valid email address');
       return false;
     }
+
     setEmailValidFormat(true);
 
     try {
@@ -155,34 +165,47 @@ export default function AddDriver() {
       setNetworkError(false);
 
       if (exists) {
-        setEmailAvailabilityMessage(`❌ ${email.trim()} is already registered.`);
-        toast.error(`${email.trim()} is already in use.`, {
+        setEmailAvailabilityMessage(`âŒ ${emailTrimmed} is already registered.`);
+        toast.error(`${emailTrimmed} is already in use.`, {
           duration: 3000,
-          icon: '🚫',
+          icon: 'ðŸš«',
         });
       } else {
-        setEmailAvailabilityMessage('✅ Email is available!');
-        toast.success('✅ Email is available!', {
+        setEmailAvailabilityMessage('âœ… Email is available!');
+        toast.success('âœ… Email is available!', {
           duration: 2000,
-          icon: '✅'
+          icon: 'âœ…'
         });
       }
 
       return exists;
     } catch (error: any) {
+      // auth/invalid-email can still be returned by Firebase even after
+      // client-side validation. Treat it as a validation result rather than
+      // allowing the FirebaseError to appear as an unhandled console error.
+      if (error?.code === 'auth/invalid-email') {
+        setEmailValidFormat(false);
+        setAuthEmailExists(false);
+        setIsEmailVerified(false);
+        setEmailCheckComplete(false);
+        setNetworkError(false);
+        setEmailAvailabilityMessage('âš ï¸ Please enter a valid email address');
+        return false;
+      }
+
       console.error('Error checking auth email:', error);
 
       // Handle network errors only - remove the signInWithEmailAndPassword fallback
-      if (error.code === 'auth/network-request-failed' || error.message?.includes('network')) {
+      if (error?.code === 'auth/network-request-failed' || error?.message?.includes('network')) {
         setNetworkError(true);
-        setEmailAvailabilityMessage('🌐 Network error - Please check your connection');
-        toast.error('🌐 Network error: Please check your internet connection.', {
+        setEmailAvailabilityMessage('ðŸŒ Network error - Please check your connection');
+        toast.error('ðŸŒ Network error: Please check your internet connection.', {
           duration: 4000,
-          icon: '🌐'
+          icon: 'ðŸŒ'
         });
         setEmailCheckComplete(false);
       } else {
-        setEmailAvailabilityMessage('⚠️ Error checking email availability');
+        setEmailAvailabilityMessage('âš ï¸ Error checking email availability');
         setEmailCheckComplete(true);
       }
 
@@ -201,7 +224,7 @@ export default function AddDriver() {
     setEmailChecking(true);
     setEmailCheckComplete(false);
     setNetworkError(false);
-    setEmailAvailabilityMessage('🔍 Checking email...');
+    setEmailAvailabilityMessage('ðŸ” Checking email...');
 
     try {
       // Check Firestore first
@@ -219,10 +242,10 @@ export default function AddDriver() {
       
       if (firestoreExists) {
         const usedEmail = querySnapshot.docs[0].data().email;
-        setEmailAvailabilityMessage(`❌ ${usedEmail} is already in use.`);
+        setEmailAvailabilityMessage(`âŒ ${usedEmail} is already in use.`);
         toast.error(`${usedEmail} is already in use.`, {
           duration: 3000,
-          icon: '🚫',
+          icon: 'ðŸš«',
         });
         return true;
       }
@@ -231,10 +254,10 @@ export default function AddDriver() {
     } catch (error) {
       console.error('Error checking email:', error);
       setNetworkError(true);
-      setEmailAvailabilityMessage('🌐 Could not verify email. Please check your connection.');
-      toast.error('🌐 Could not verify email. Please check your connection.', {
+      setEmailAvailabilityMessage('ðŸŒ Could not verify email. Please check your connection.');
+      toast.error('ðŸŒ Could not verify email. Please check your connection.', {
         duration: 4000,
-        icon: '🌐'
+        icon: 'ðŸŒ'
       });
       return false;
     } finally {
@@ -257,7 +280,7 @@ export default function AddDriver() {
     // Reset network error when user starts typing
     if (name === 'email' && value) {
       setNetworkError(false);
-      setEmailAvailabilityMessage('🔍 Checking email...');
+      setEmailAvailabilityMessage('ðŸ” Checking email...');
 
       // Validate email format immediately
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -274,7 +297,7 @@ export default function AddDriver() {
           setEmailError(exists);
           setAuthEmailExists(exists);
         } else if (value && !emailRegex.test(value)) {
-          setEmailAvailabilityMessage('⚠️ Please enter a valid email address');
+          setEmailAvailabilityMessage('âš ï¸ Please enter a valid email address');
         }
       }, 500);
     }
@@ -376,7 +399,7 @@ export default function AddDriver() {
           setUploadProgress(Math.round(progress));
         },
         (error) => {
-          console.error('❌ Upload error:', error);
+          console.error('âŒ Upload error:', error);
           reject(error);
         },
         async () => {
@@ -402,16 +425,16 @@ export default function AddDriver() {
         // Use email parameter instead of formData.email
         toast.error(`${email} is already registered.`, {
           duration: 3000,
-          icon: '🚫',
+          icon: 'ðŸš«',
         });
-        setEmailAvailabilityMessage(`❌ ${email} is already registered.`);
+        setEmailAvailabilityMessage(`âŒ ${email} is already registered.`);
         setAuthEmailExists(true);
         setEmailError(true);
         return { success: false, error: 'Email already in use', code: 'auth/email-already-in-use' };
       }
 
       // Try to create the user
-      console.log('🔐 Attempting to create auth account for:', email);
+      console.log('ðŸ” Attempting to create auth account for:', email);
 
       let userCredential;
       try {
@@ -420,9 +443,9 @@ export default function AddDriver() {
         if (error.code === 'auth/email-already-in-use') {
           toast.error(`${email} is already registered.`, {
             duration: 3000,
-            icon: '🚫',
+            icon: 'ðŸš«',
           });
-          setEmailAvailabilityMessage(`❌ ${email} is already registered.`);
+          setEmailAvailabilityMessage(`âŒ ${email} is already registered.`);
           setEmailError(true);
           setAuthEmailExists(true);
           return {
@@ -440,38 +463,38 @@ export default function AddDriver() {
         displayName: name
       });
 
-      console.log('✅ Auth account created for:', email);
+      console.log('âœ… Auth account created for:', email);
       return { success: true, uid: user.uid, user: user };
 
     } catch (authError: any) {
-      console.error('❌ Auth error:', authError);
+      console.error('âŒ Auth error:', authError);
 
       // Handle specific error codes
       if (authError.code === 'auth/email-already-in-use') {
         toast.error(`${email} is already registered.`, {
           duration: 4000,
-          icon: '🚫'
+          icon: 'ðŸš«'
         });
         setEmailError(true);
         setAuthEmailExists(true);
-        setEmailAvailabilityMessage(`❌ ${email} is already registered.`);
+        setEmailAvailabilityMessage(`âŒ ${email} is already registered.`);
         return { success: false, error: 'Email already in use', code: authError.code };
       } else if (authError.code === 'auth/weak-password') {
-        toast.error('⚠️ Password too weak. Use at least 6 characters.', {
+        toast.error('âš ï¸ Password too weak. Use at least 6 characters.', {
           duration: 4000,
-          icon: '⚠️'
+          icon: 'âš ï¸'
         });
         return { success: false, error: 'Weak password' };
       } else if (authError.code === 'auth/invalid-email') {
-        toast.error('⚠️ Invalid email address format.', {
+        toast.error('âš ï¸ Invalid email address format.', {
           duration: 4000,
-          icon: '⚠️'
+          icon: 'âš ï¸'
         });
         return { success: false, error: 'Invalid email' };
       } else if (authError.code === 'auth/network-request-failed' || authError.message?.includes('network')) {
-        toast.error('🌐 Network error: Please check your internet connection.', {
+        toast.error('ðŸŒ Network error: Please check your internet connection.', {
           duration: 5000,
-          icon: '🌐'
+          icon: 'ðŸŒ'
         });
         setNetworkError(true);
         return { success: false, error: 'Network error', code: authError.code };
@@ -517,11 +540,11 @@ export default function AddDriver() {
       const emailExists = await checkEmailExists(formData.email);
 
       if (emailExists) {
-        toast.error(`❌ ${formData.email} is already taken! Please use a different email.`, {
+        toast.error(`âŒ ${formData.email} is already taken! Please use a different email.`, {
           duration: 4000,
-          icon: '🚫'
+          icon: 'ðŸš«'
         });
-        setEmailAvailabilityMessage(`❌ ${formData.email} is already registered. Please use a different email.`);
+        setEmailAvailabilityMessage(`âŒ ${formData.email} is already registered. Please use a different email.`);
         setEmailError(true);
         setLoading(false);
         return;
@@ -538,17 +561,17 @@ export default function AddDriver() {
         setLoading(false);
         // Handle specific error cases
         if (authResult.code === 'auth/email-already-in-use') {
-          toast.error(`❌ ${formData.email} is already taken! Please use a different email.`, {
+          toast.error(`âŒ ${formData.email} is already taken! Please use a different email.`, {
             duration: 4000,
-            icon: '🚫'
+            icon: 'ðŸš«'
           });
-          setEmailAvailabilityMessage(`❌ ${formData.email} is already registered. Please use a different email.`);
+          setEmailAvailabilityMessage(`âŒ ${formData.email} is already registered. Please use a different email.`);
           setEmailError(true);
           setAuthEmailExists(true);
         } else if (authResult.code === 'auth/network-request-failed') {
-          toast.error('🌐 Network error: Please check your internet connection and try again.', {
+          toast.error('ðŸŒ Network error: Please check your internet connection and try again.', {
             duration: 5000,
-            icon: '🌐'
+            icon: 'ðŸŒ'
           });
           setNetworkError(true);
         }
@@ -571,19 +594,19 @@ export default function AddDriver() {
         userType: 'driver',
         vehicleType: formData.vehicleType || 'Pending Assignment',
         numberPlate: formData.numberPlate || 'Pending Assignment',
-        pricePerKm: parseFloat(formData.pricePerKm) || 0,
+        pricePerKm: parseFloat(formData.pricePerKm as any) || 0,
         license: formData.license || '',
         isApproved: true,
         isOnline: formData.isOnline || false,
         isAvailable: formData.isAvailable || false,
         status: formData.status || 'offline',
         orderAccepted: false,
-        lat: parseFloat(formData.lat) || 0.0,
-        lng: parseFloat(formData.lng) || 0.0,
-        latitude: parseFloat(formData.lat) || 0.0,
-        longitude: parseFloat(formData.lng) || 0.0,
-        heading: parseFloat(formData.heading) || 0.0,
-        speed: parseFloat(formData.speed) || 0.0,
+        lat: parseFloat(formData.lat as any) || 0.0,
+        lng: parseFloat(formData.lng as any) || 0.0,
+        latitude: parseFloat(formData.lat as any) || 0.0,
+        longitude: parseFloat(formData.lng as any) || 0.0,
+        heading: parseFloat(formData.heading as any) || 0.0,
+        speed: parseFloat(formData.speed as any) || 0.0,
         activeOrderId: null,
         orderStartedAt: null,
         currentClientName: null,
@@ -591,24 +614,24 @@ export default function AddDriver() {
         currentClientLocation: null,
         currentClientPhoto: null,
         remainingFuel: {
-          Petrol: parseFloat(formData.remainingFuel.Petrol) || 0.0,
-          Diesel: parseFloat(formData.remainingFuel.Diesel) || 0.0,
-          Kerosene: parseFloat(formData.remainingFuel.Kerosene) || 0.0,
-          'V-Power': parseFloat(formData.remainingFuel['V-Power']) || 0.0,
+          Petrol: parseFloat(formData.remainingFuel.Petrol as any) || 0.0,
+          Diesel: parseFloat(formData.remainingFuel.Diesel as any) || 0.0,
+          Kerosene: parseFloat(formData.remainingFuel.Kerosene as any) || 0.0,
+          'V-Power': parseFloat(formData.remainingFuel['V-Power'] as any) || 0.0,
         },
         fuelUpdatedAt: now,
         fuelHistory: [],
         salesHistory: [],
-        totalFuelSoldToday: parseFloat(formData.totalFuelSoldToday) || 0.0,
-        totalRevenueToday: parseFloat(formData.totalRevenueToday) || 0.0,
+        totalFuelSoldToday: parseFloat(formData.totalFuelSoldToday as any) || 0.0,
+        totalRevenueToday: parseFloat(formData.totalRevenueToday as any) || 0.0,
         lastSaleDate: null,
         lastSaleFuelType: null,
         lastSaleLitres: 0.0,
         lastSaleAmount: 0.0,
         lastSaleTime: null,
         lastOrderTime: null,
-        totalOrders: parseInt(formData.totalOrders) || 0,
-        completedOrders: parseInt(formData.completedOrders) || 0,
+        totalOrders: parseInt(formData.totalOrders as any) || 0,
+        completedOrders: parseInt(formData.completedOrders as any) || 0,
         lastCompletedOrderAt: null,
         onlineHistory: [],
         offlineHistory: [],
@@ -618,7 +641,7 @@ export default function AddDriver() {
         profileComplete: true,
         driverPhoto: null,
         photoURL: null,
-        rating: parseFloat(formData.rating) || 0.0,
+        rating: parseFloat(formData.rating as any) || 0.0,
         driverSince: now,
         createdAt: now,
         updatedAt: now,
@@ -632,7 +655,7 @@ export default function AddDriver() {
       const driverRef = doc(db, 'drivers', authUid);
       await setDoc(driverRef, driverData);
 
-      console.log('✅ Driver created with Auth UID:', authUid);
+      console.log('âœ… Driver created with Auth UID:', authUid);
 
       // STEP: Upload photo if selected
       if (selectedFile) {
@@ -644,10 +667,10 @@ export default function AddDriver() {
               photoURL: photoURL,
               driverPhoto: photoURL
             });
-            console.log('✅ Photo URL saved to Firestore');
+            console.log('âœ… Photo URL saved to Firestore');
           }
         } catch (uploadError) {
-          console.error('❌ Photo upload failed:', uploadError);
+          console.error('âŒ Photo upload failed:', uploadError);
           toast.error('Photo upload failed, but driver was created.');
         } finally {
           setUploadingPhoto(false);
@@ -656,19 +679,19 @@ export default function AddDriver() {
       }
 
       // Show success messages
-      toast.success(`✅ Driver "${formData.name}" added successfully!`, {
+      toast.success(`âœ… Driver "${formData.name}" added successfully!`, {
         duration: 5000,
-        icon: '🎉'
+        icon: 'ðŸŽ‰'
       });
 
-      toast(`📋 Auth UID: ${authUid}`, {
+      toast(`ðŸ“‹ Auth UID: ${authUid}`, {
         duration: 4000,
-        icon: '🆔'
+        icon: 'ðŸ†”'
       });
 
-      toast(`🔐 Password set successfully!`, {
+      toast(`ðŸ” Password set successfully!`, {
         duration: 4000,
-        icon: '🔑'
+        icon: 'ðŸ”‘'
       });
 
       // Redirect
@@ -677,25 +700,25 @@ export default function AddDriver() {
       }, 3000);
 
     } catch (error: any) {
-      console.error('❌ Error adding driver:', error);
+      console.error('âŒ Error adding driver:', error);
 
       if (error.code === 'auth/email-already-in-use') {
-        toast.error(`❌ ${formData.email} is already taken! Please use a different email.`, {
+        toast.error(`âŒ ${formData.email} is already taken! Please use a different email.`, {
           duration: 4000,
-          icon: '🚫'
+          icon: 'ðŸš«'
         });
-        setEmailAvailabilityMessage(`❌ ${formData.email} is already registered. Please use a different email.`);
+        setEmailAvailabilityMessage(`âŒ ${formData.email} is already registered. Please use a different email.`);
         setEmailError(true);
         setAuthEmailExists(true);
       } else if (error.code === 'auth/weak-password') {
-        toast.error('⚠️ Password too weak. Use at least 6 characters.', {
+        toast.error('âš ï¸ Password too weak. Use at least 6 characters.', {
           duration: 4000,
-          icon: '⚠️'
+          icon: 'âš ï¸'
         });
       } else if (error.code === 'auth/network-request-failed' || error.message?.includes('network')) {
-        toast.error('🌐 Network error: Please check your internet connection and try again.', {
+        toast.error('ðŸŒ Network error: Please check your internet connection and try again.', {
           duration: 5000,
-          icon: '🌐'
+          icon: 'ðŸŒ'
         });
         setNetworkError(true);
       } else {
@@ -772,7 +795,7 @@ export default function AddDriver() {
               href="/drivers"
               className={`text-base ${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'} flex items-center space-x-1`}
             >
-              <span>←</span>
+              <span>â†</span>
               <span>Back to Drivers</span>
             </Link>
           </div>
@@ -822,7 +845,7 @@ export default function AddDriver() {
                     disabled={uploadingPhoto || loading}
                     className="px-4 py-2 text-base font-medium text-white bg-blue-500 rounded-lg hover:bg-blue-600 transition disabled:opacity-50"
                   >
-                    📁 Select Photo
+                    ðŸ“ Select Photo
                   </button>
                   {selectedFile && !uploadingPhoto && !loading && (
                     <button
@@ -836,13 +859,13 @@ export default function AddDriver() {
                       }}
                       className="px-4 py-2 text-base font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition"
                     >
-                      ✖ Remove Selection
+                      âœ– Remove Selection
                     </button>
                   )}
                 </div>
                 {selectedFile && (
                   <p className="text-sm text-green-600">
-                    📄 {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB) - Will be uploaded when you save
+                    ðŸ“„ {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB) - Will be uploaded when you save
                   </p>
                 )}
                 <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>Max 5MB (JPEG, PNG, GIF, WebP)</p>
@@ -883,13 +906,13 @@ export default function AddDriver() {
                     onChange={handleChange}
                   />
                   {emailChecking && (
-                    <p className="text-sm text-blue-500 mt-1">🔍 Checking email...</p>
+                    <p className="text-sm text-blue-500 mt-1">ðŸ” Checking email...</p>
                   )}
                   {networkError && (
-                    <p className="text-sm text-amber-500 mt-1">🌐 Network issue - Retrying...</p>
+                    <p className="text-sm text-amber-500 mt-1">ðŸŒ Network issue - Retrying...</p>
                   )}
                   {emailAvailabilityMessage && !emailChecking && (
-                    <p className={`text-sm mt-1 ${emailAvailabilityMessage.includes('❌') || emailAvailabilityMessage.includes('⚠️') ? 'text-red-500' : emailAvailabilityMessage.includes('✅') ? 'text-green-500' : 'text-blue-500'}`}>
+                    <p className={`text-sm mt-1 ${emailAvailabilityMessage.includes('âŒ') || emailAvailabilityMessage.includes('âš ï¸') ? 'text-red-500' : emailAvailabilityMessage.includes('âœ…') ? 'text-green-500' : 'text-blue-500'}`}>
                       {emailAvailabilityMessage}
                     </p>
                   )}
@@ -971,7 +994,7 @@ export default function AddDriver() {
 
             {/* Password Section */}
             <div className={`border-b ${userBackground === 'dark' ? 'border-gray-700' : 'border-gray-200'} pb-6`}>
-              <h3 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-4`}>🔐 Set Password</h3>
+              <h3 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-4`}>ðŸ” Set Password</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
                 <div>
                   <label className={`block text-base font-medium ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-700'} mb-2`}>
@@ -988,10 +1011,10 @@ export default function AddDriver() {
                     onChange={handleChange}
                   />
                   {passwordError && (
-                    <p className="text-sm text-red-500 mt-1">⚠️ Password must be at least 6 characters</p>
+                    <p className="text-sm text-red-500 mt-1">âš ï¸ Password must be at least 6 characters</p>
                   )}
                   {!passwordError && formData.password && formData.password.length >= 6 && (
-                    <p className="text-sm text-green-500 mt-1">✅ Password strength: Good</p>
+                    <p className="text-sm text-green-500 mt-1">âœ… Password strength: Good</p>
                   )}
                 </div>
 
@@ -1010,10 +1033,10 @@ export default function AddDriver() {
                     onChange={handleChange}
                   />
                   {passwordMatchError && (
-                    <p className="text-sm text-red-500 mt-1">⚠️ Passwords do not match</p>
+                    <p className="text-sm text-red-500 mt-1">âš ï¸ Passwords do not match</p>
                   )}
                   {!passwordMatchError && formData.confirmPassword && formData.password === formData.confirmPassword && (
-                    <p className="text-sm text-green-500 mt-1">✅ Passwords match</p>
+                    <p className="text-sm text-green-500 mt-1">âœ… Passwords match</p>
                   )}
                 </div>
               </div>
@@ -1142,19 +1165,19 @@ export default function AddDriver() {
             {/* Info Box */}
             <div className="p-4 rounded-lg bg-cyan-700 border border-blue-700 text-white">
               <p className="text-base">
-                ℹ️ Driver will be created with:
+                â„¹ï¸ Driver will be created with:
                 <br />
-                • Db Auth account with the password you set
+                â€¢ Db Auth account with the password you set
                 <br />
-                • Driver document in db with Auth UID as document ID
+                â€¢ Driver document in db with Auth UID as document ID
                 <br />
-                • Driver can login immediately with the password you provided
+                â€¢ Driver can login immediately with the password you provided
                 <br />
-                • <strong>Important:</strong> Password must be at least 6 characters
+                â€¢ <strong>Important:</strong> Password must be at least 6 characters
                 <br />
-                • <strong>Email check:</strong> Both db and system Auth are checked for existing emails
+                â€¢ <strong>Email check:</strong> Both db and system Auth are checked for existing emails
                 <br />
-                • <strong>Status:</strong> {networkError ? '🌐 Network error - check connection' : emailError || authEmailExists ? '❌ Email unavailable - please use another one' : emailCheckComplete && formData.email && emailValidFormat ? '✅ Email available' : '⏳ Waiting for email check'}
+                â€¢ <strong>Status:</strong> {networkError ? 'ðŸŒ Network error - check connection' : emailError || authEmailExists ? 'âŒ Email unavailable - please use another one' : emailCheckComplete && formData.email && emailValidFormat ? 'âœ… Email available' : 'â³ Waiting for email check'}
               </p>
             </div>
 
@@ -1191,13 +1214,13 @@ export default function AddDriver() {
             {/* Form validation status */}
             {!isFormValid() && (
               <div className="text-sm text-amber-600 mt-2 p-3 bg-amber-50 rounded-lg border border-amber-200">
-                ⚠️ Please fix the following before adding driver:
+                âš ï¸ Please fix the following before adding driver:
                 <ul className="list-disc list-inside mt-1 space-y-0.5 text-base">
                   {!formData.name && <li>Full Name is required</li>}
                   {!formData.email && <li>Email is required</li>}
                   {formData.email && !emailValidFormat && <li>Please enter a valid email address</li>}
-                  {(emailError || authEmailExists) && <li>❌ Email already taken - please use another one</li>}
-                  {networkError && <li>🌐 Network error - Please check your internet connection</li>}
+                  {(emailError || authEmailExists) && <li>âŒ Email already taken - please use another one</li>}
+                  {networkError && <li>ðŸŒ Network error - Please check your internet connection</li>}
                   {!emailCheckComplete && formData.email && !emailError && !networkError && <li>Checking email availability...</li>}
                   {!formData.phone && <li>Phone number is required</li>}
                   {formData.password.length < 6 && <li>Password must be at least 6 characters</li>}
@@ -1212,3 +1235,9 @@ export default function AddDriver() {
     </div>
   );
 }
+
+
+
+
+
+

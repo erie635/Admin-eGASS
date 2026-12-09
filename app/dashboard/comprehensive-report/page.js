@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { db, auth } from '../../../lib/firebase';
-import { collection, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -14,10 +14,16 @@ export default function ComprehensiveReport() {
   const [totalLitresWithDrivers, setTotalLitresWithDrivers] = useState(0);
   const [importData, setImportData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [userBackground, setUserBackground] = useState('white');
   const [password, setPassword] = useState('');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [passwordError, setPasswordError] = useState('');
+
+  // Offline state
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [dataSource, setDataSource] = useState('cached');
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   // Stats states
   const [totalStats, setTotalStats] = useState({
@@ -81,9 +87,6 @@ export default function ComprehensiveReport() {
   const [selectedDriverId, setSelectedDriverId] = useState(null);
   const [selectedDriverHistory, setSelectedDriverHistory] = useState([]);
   const [showDriverHistory, setShowDriverHistory] = useState(false);
-  
-  // Use ref for unsubscribe to avoid stale closure
-  const driversUnsubscribeRef = useRef(null);
 
   // Date filter states
   const [dateFrom, setDateFrom] = useState('');
@@ -94,6 +97,52 @@ export default function ComprehensiveReport() {
 
   // Section navigation state
   const [activeSection, setActiveSection] = useState('revenue');
+
+  // ============================================================
+  // NETWORK STATUS DETECTION
+  // ============================================================
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast.success('Back online - you can refresh to get latest data');
+    };
+    
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast.error('You are offline - showing cached data');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // ============================================================
+  // HELPER FUNCTIONS FOR LOCAL STORAGE
+  // ============================================================
+
+  const saveToLocalStorage = (key, data) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch (e) {
+      console.error('Error saving to localStorage:', e);
+    }
+  };
+
+  const loadFromLocalStorage = (key) => {
+    try {
+      const data = localStorage.getItem(key);
+      return data ? JSON.parse(data) : null;
+    } catch (e) {
+      console.error('Error loading from localStorage:', e);
+      return null;
+    }
+  };
 
   // Fetch user background
   useEffect(() => {
@@ -147,116 +196,6 @@ export default function ComprehensiveReport() {
     }
   }, [driversData, fuelBreakdownSearchTerm]);
 
-  // Set up real-time listener with proper today's date filtering
-  const setupDriversListener = () => {
-    if (driversUnsubscribeRef.current) {
-      console.log('🧹 Cleaning up existing listener...');
-      driversUnsubscribeRef.current();
-      driversUnsubscribeRef.current = null;
-    }
-
-    console.log('🔄 Setting up real-time driver listener...');
-
-    const unsubscribe = onSnapshot(collection(db, 'drivers'), (snapshot) => {
-      console.log('📡 Real-time update received! Drivers changed.');
-      
-      const driversList = [];
-      let totalStock = { Petrol: 0, Diesel: 0, Kerosene: 0, 'V-Power': 0 };
-      const allSales = [];
-
-      snapshot.docs.forEach(doc => {
-        const data = doc.data();
-        const driverId = doc.id;
-        
-        driversList.push({ id: driverId, ...data });
-        
-        if (data.remainingFuel) {
-          Object.entries(data.remainingFuel).forEach(([key, val]) => {
-            totalStock[key] = (totalStock[key] || 0) + (val || 0);
-          });
-        }
-
-        if (data.salesHistory && Array.isArray(data.salesHistory)) {
-          console.log(`📊 Driver ${data.name} has ${data.salesHistory.length} sales`);
-          data.salesHistory.forEach(sale => {
-            allSales.push({
-              ...sale,
-              driverId: driverId,
-              driverName: data.name
-            });
-          });
-        }
-      });
-
-      console.log(`📊 Total sales found in all drivers: ${allSales.length}`);
-
-      const totalCombinedLitres = Object.values(totalStock).reduce((sum, val) => sum + val, 0);
-
-      setDriversData(driversList);
-      setFuelStockData(totalStock);
-      setTotalLitresWithDrivers(totalCombinedLitres);
-      setIsLiveUpdate(true);
-      setLastUpdateTime(new Date());
-      
-      const sortedSales = allSales.sort((a, b) =>
-        new Date(b.date) - new Date(a.date)
-      );
-      setSalesData(sortedSales);
-      calculateStats(sortedSales);
-      
-      // ALWAYS set to today's date for daily activity
-      const today = new Date();
-      const todayStr = today.toISOString().split('T')[0];
-      
-      // Filter daily activities to ONLY show today's sales
-      const todaySales = sortedSales.filter(sale => {
-        const saleDate = new Date(sale.date);
-        const filterDate = new Date(todayStr);
-        return saleDate.toDateString() === filterDate.toDateString();
-      });
-      
-      console.log(`📅 Today's sales (${todayStr}): ${todaySales.length} activities found`);
-      
-      setDailyActivities(todaySales);
-      setSelectedDate(todayStr);
-      setDailyLastUpdate(new Date());
-      
-      // If user has applied a date range filter, apply it
-      if (showDailyFiltered && (dailyDateFrom || dailyDateTo)) {
-        filterDailyActivitiesByDate(sortedSales);
-      }
-      
-      fetchImports();
-      setLoading(false);
-      
-      const onlineDrivers = driversList.filter(d => d.isOnline === true).length;
-      const offlineDrivers = driversList.length - onlineDrivers;
-      console.log(`🟢 Online drivers: ${onlineDrivers} | 🔴 Offline drivers: ${offlineDrivers} | Total: ${driversList.length}`);
-      console.log(`⛽ Total fuel with drivers: ${totalCombinedLitres}L`);
-      
-      if (todaySales.length > 0) {
-        toast.success(`📊 ${todaySales.length} sales today, ${onlineDrivers} drivers online`, { duration: 2000 });
-      } else {
-        toast(`📊 No sales today, ${onlineDrivers} drivers online`, { 
-          duration: 2000,
-          icon: '📊',
-          style: {
-            borderRadius: '10px',
-            background: '#333',
-            color: '#fff',
-          },
-        });
-      }
-      
-    }, (error) => {
-      console.error('❌ Error listening to drivers:', error);
-      toast.error('Failed to load real-time driver data');
-    });
-
-    driversUnsubscribeRef.current = unsubscribe;
-    console.log('✅ Real-time driver listener connected!');
-  };
-
   // Fetch imports separately
   const fetchImports = async () => {
     try {
@@ -279,91 +218,192 @@ export default function ComprehensiveReport() {
     }
   };
 
-  async function fetchAllData() {
-    setLoading(true);
+  // ============================================================
+  // FETCH ALL DATA MANUALLY (NOT REAL-TIME)
+  // ============================================================
+
+  async function fetchAllData(showLoading = true) {
+    if (showLoading) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
+
     try {
-      const driversSnapshot = await getDocs(collection(db, 'drivers'));
-      const driversList = [];
-      let totalStock = { Petrol: 0, Diesel: 0, Kerosene: 0, 'V-Power': 0 };
-      const allSales = [];
-
-      driversSnapshot.docs.forEach(doc => {
-        const data = doc.data();
-        const driverId = doc.id;
-        driversList.push({ id: driverId, ...data });
+      // Load cached data immediately
+      const cachedSales = loadFromLocalStorage('cachedComprehensiveSales');
+      const cachedDrivers = loadFromLocalStorage('cachedComprehensiveDrivers');
+      const cachedStock = loadFromLocalStorage('cachedComprehensiveStock');
+      const cachedImports = loadFromLocalStorage('cachedComprehensiveImports');
+      const cachedTimestamp = loadFromLocalStorage('cachedComprehensiveTimestamp');
+      
+      if (cachedSales && cachedDrivers && cachedStock) {
+        setSalesData(cachedSales);
+        setDriversData(cachedDrivers);
+        setFilteredDrivers(cachedDrivers);
+        setFilteredFuelBreakdown(cachedDrivers);
+        setFuelStockData(cachedStock);
         
-        if (data.remainingFuel) {
-          Object.entries(data.remainingFuel).forEach(([key, val]) => {
-            totalStock[key] = (totalStock[key] || 0) + (val || 0);
-          });
+        const totalCombinedLitres = Object.values(cachedStock).reduce((sum, val) => sum + val, 0);
+        setTotalLitresWithDrivers(totalCombinedLitres);
+        
+        calculateStats(cachedSales);
+        
+        // Set to today's date for daily activity
+        const today = new Date();
+        const todayStr = today.toISOString().split('T')[0];
+        
+        const todaySales = cachedSales.filter(sale => {
+          const saleDate = new Date(sale.date);
+          const filterDate = new Date(todayStr);
+          return saleDate.toDateString() === filterDate.toDateString();
+        });
+        
+        setSelectedDate(todayStr);
+        setDailyActivities(todaySales);
+        setDailyLastUpdate(new Date());
+        
+        if (cachedImports) {
+          setImportData(cachedImports);
+          setFilteredImports(cachedImports);
         }
+        
+        setDataSource('cached');
+        
+        if (cachedTimestamp) {
+          setLastUpdated(new Date(cachedTimestamp).toLocaleString());
+        }
+        
+        if (showLoading) {
+          setLoading(false);
+        } else {
+          setRefreshing(false);
+        }
+      }
 
-        if (data.salesHistory && Array.isArray(data.salesHistory)) {
-          data.salesHistory.forEach(sale => {
-            allSales.push({
-              ...sale,
-              driverId: driverId,
-              driverName: data.name
+      // Try to fetch fresh data from Firestore
+      if (isOnline) {
+        const driversSnapshot = await getDocs(collection(db, 'drivers'));
+        const driversList = [];
+        let totalStock = { Petrol: 0, Diesel: 0, Kerosene: 0, 'V-Power': 0 };
+        const allSales = [];
+
+        driversSnapshot.docs.forEach(doc => {
+          const data = doc.data();
+          const driverId = doc.id;
+          driversList.push({ id: driverId, ...data });
+          
+          if (data.remainingFuel) {
+            Object.entries(data.remainingFuel).forEach(([key, val]) => {
+              totalStock[key] = (totalStock[key] || 0) + (val || 0);
             });
-          });
+          }
+
+          if (data.salesHistory && Array.isArray(data.salesHistory)) {
+            data.salesHistory.forEach(sale => {
+              allSales.push({
+                ...sale,
+                driverId: driverId,
+                driverName: data.name
+              });
+            });
+          }
+        });
+
+        const totalCombinedLitres = Object.values(totalStock).reduce((sum, val) => sum + val, 0);
+
+        const sortedSales = allSales.sort((a, b) =>
+          new Date(b.date) - new Date(a.date)
+        );
+
+        setSalesData(sortedSales);
+        setDriversData(driversList);
+        setFilteredDrivers(driversList);
+        setFilteredFuelBreakdown(driversList);
+        setFuelStockData(totalStock);
+        setTotalLitresWithDrivers(totalCombinedLitres);
+        setDataSource('live');
+        setLastUpdateTime(new Date());
+        setIsLiveUpdate(true);
+        
+        calculateStats(sortedSales);
+        
+        // Set to today's date for daily activity
+        const today = new Date();
+        const todayStr = today.toISOString().split('T')[0];
+        
+        const todaySales = sortedSales.filter(sale => {
+          const saleDate = new Date(sale.date);
+          const filterDate = new Date(todayStr);
+          return saleDate.toDateString() === filterDate.toDateString();
+        });
+        
+        setSelectedDate(todayStr);
+        setDailyActivities(todaySales);
+        setDailyLastUpdate(new Date());
+
+        await fetchImports();
+
+        // Save to localStorage
+        saveToLocalStorage('cachedComprehensiveSales', sortedSales);
+        saveToLocalStorage('cachedComprehensiveDrivers', driversList);
+        saveToLocalStorage('cachedComprehensiveStock', totalStock);
+        saveToLocalStorage('cachedComprehensiveImports', importData);
+        saveToLocalStorage('cachedComprehensiveTimestamp', Date.now());
+        setLastUpdated(new Date().toLocaleString());
+
+        if (!showLoading) {
+          const onlineDrivers = driversList.filter(d => d.isOnline === true).length;
+          toast.success(`✅ Data refreshed! ${driversList.length} drivers, ${sortedSales.length} sales`);
         }
-      });
-
-      console.log(`📊 Initial load: ${allSales.length} total sales found`);
-
-      const totalCombinedLitres = Object.values(totalStock).reduce((sum, val) => sum + val, 0);
-
-      const sortedSales = allSales.sort((a, b) =>
-        new Date(b.date) - new Date(a.date)
-      );
-
-      setSalesData(sortedSales);
-      setDriversData(driversList);
-      setFilteredDrivers(driversList);
-      setFilteredFuelBreakdown(driversList);
-      setFuelStockData(totalStock);
-      setTotalLitresWithDrivers(totalCombinedLitres);
-      calculateStats(sortedSales);
-      
-      // Set to today's date for daily activity
-      const today = new Date();
-      const todayStr = today.toISOString().split('T')[0];
-      
-      // Filter to ONLY today's sales
-      const todaySales = sortedSales.filter(sale => {
-        const saleDate = new Date(sale.date);
-        const filterDate = new Date(todayStr);
-        return saleDate.toDateString() === filterDate.toDateString();
-      });
-      
-      console.log(`📅 Today's sales (${todayStr}): ${todaySales.length} activities found`);
-      
-      setSelectedDate(todayStr);
-      setDailyActivities(todaySales);
-      setDailyLastUpdate(new Date());
-
-      await fetchImports();
+      } else {
+        // Offline - use cached data only
+        if (!showLoading) {
+          toast.error('You are offline - showing cached data');
+        }
+      }
 
     } catch (error) {
       console.error('Error fetching data:', error);
-      toast.error('Failed to load data');
+      
+      // Fallback to cached data
+      const cachedSales = loadFromLocalStorage('cachedComprehensiveSales');
+      const cachedDrivers = loadFromLocalStorage('cachedComprehensiveDrivers');
+      const cachedStock = loadFromLocalStorage('cachedComprehensiveStock');
+      const cachedImports = loadFromLocalStorage('cachedComprehensiveImports');
+      
+      if (cachedSales && cachedDrivers && cachedStock) {
+        setSalesData(cachedSales);
+        setDriversData(cachedDrivers);
+        setFilteredDrivers(cachedDrivers);
+        setFilteredFuelBreakdown(cachedDrivers);
+        setFuelStockData(cachedStock);
+        
+        const totalCombinedLitres = Object.values(cachedStock).reduce((sum, val) => sum + val, 0);
+        setTotalLitresWithDrivers(totalCombinedLitres);
+        calculateStats(cachedSales);
+        
+        if (cachedImports) {
+          setImportData(cachedImports);
+          setFilteredImports(cachedImports);
+        }
+        setDataSource('cached');
+        toast.error('Showing cached data');
+      } else {
+        toast.error('Failed to load data');
+      }
     } finally {
-      setLoading(false);
+      if (showLoading) {
+        setLoading(false);
+      } else {
+        setRefreshing(false);
+      }
     }
   }
 
-  // Initialize data and listener
+  // Initialize data
   useEffect(() => {
-    fetchAllData();
-    setupDriversListener();
-    
-    return () => {
-      if (driversUnsubscribeRef.current) {
-        console.log('🧹 Cleaning up listener on unmount...');
-        driversUnsubscribeRef.current();
-        driversUnsubscribeRef.current = null;
-      }
-    };
+    fetchAllData(true);
   }, []);
 
   function calculateStats(sales) {
@@ -2123,12 +2163,64 @@ export default function ComprehensiveReport() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-3xl font-bold"> Comprehensive Report</h1>
-              <p className="text-base mt-1 text-gray-500">Weekly, Monthly, and Yearly revenue analysis</p>
+              <p className="text-base mt-1 flex items-center gap-3 text-gray-500">
+                Weekly, Monthly, and Yearly revenue analysis
+                
+                {/* Online/Offline Status Badge */}
+                {!isOnline && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-medium">
+                    <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+                    Offline
+                  </span>
+                )}
+                {isOnline && dataSource === 'cached' && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs font-medium">
+                    <span className="w-1.5 h-1.5 bg-yellow-500 rounded-full"></span>
+                    Cached
+                  </span>
+                )}
+                {isOnline && dataSource === 'live' && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-green-100 text-green-700 rounded-full text-xs font-medium">
+                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                    Live
+                  </span>
+                )}
+              </p>
+              {lastUpdated && (
+                <p className={`text-sm mt-1 ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
+                  Last updated: {lastUpdated}
+                  {!isOnline && <span className="ml-2 text-yellow-500">⚠️ Offline mode</span>}
+                </p>
+              )}
             </div>
-            <Link href="/reports" className="text-base text-gray-500 hover:text-gray-700 flex items-center space-x-1">
-              <span>←</span>
-              <span>Back to Reports</span>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Refresh Button */}
+              <button
+                onClick={() => fetchAllData(false)}
+                disabled={refreshing}
+                className={`px-4 py-2 text-base font-medium rounded-lg transition flex items-center gap-1 ${
+                  refreshing
+                    ? 'bg-gray-400 cursor-not-allowed'
+                    : isOnline
+                    ? 'bg-blue-500 text-white hover:bg-blue-600'
+                    : 'bg-yellow-500 text-white hover:bg-yellow-600'
+                }`}
+              >
+                {refreshing ? (
+                  <>
+                    <span className="animate-spin">⟳</span> Updating...
+                  </>
+                ) : (
+                  <>
+                    ⟳ {isOnline ? 'Refresh' : 'Reload Cache'}
+                  </>
+                )}
+              </button>
+              <Link href="/reports" className="text-base text-gray-500 hover:text-gray-700 flex items-center space-x-1">
+                <span>←</span>
+                <span>Back to Reports</span>
+              </Link>
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">

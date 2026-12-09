@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { db, auth } from '../../../lib/firebase';
-import { collection, doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 
@@ -65,6 +65,7 @@ const toSafeNumber = (value) => {
 export default function SalesReport() {
   const [salesData, setSalesData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [totalStats, setTotalStats] = useState({
     totalRevenue: 0,
@@ -74,6 +75,10 @@ export default function SalesReport() {
 
   const [userBackground, setUserBackground] = useState('white');
 
+  // Offline state
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [dataSource, setDataSource] = useState('cached');
+  const [lastUpdated, setLastUpdated] = useState(null);
 
   // States for pagination and filtering
   const [showAllSales, setShowAllSales] = useState(false);
@@ -82,10 +87,51 @@ export default function SalesReport() {
   const [dateTo, setDateTo] = useState('');
   const [isFiltering, setIsFiltering] = useState(false);
 
+  // ============================================================
+  // NETWORK STATUS DETECTION
+  // ============================================================
 
-  // Ref to store unsubscribe function for cleanup
-  const unsubscribeRef = useRef(null);
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast.success('Back online - you can refresh to get latest data');
+    };
+    
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast.error('You are offline - showing cached sales data');
+    };
 
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // ============================================================
+  // HELPER FUNCTIONS FOR LOCAL STORAGE
+  // ============================================================
+
+  const saveToLocalStorage = (key, data) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch (e) {
+      console.error('Error saving to localStorage:', e);
+    }
+  };
+
+  const loadFromLocalStorage = (key) => {
+    try {
+      const data = localStorage.getItem(key);
+      return data ? JSON.parse(data) : null;
+    } catch (e) {
+      console.error('Error loading from localStorage:', e);
+      return null;
+    }
+  };
 
   // ============================================================
   // FETCH USER BACKGROUND
@@ -119,23 +165,45 @@ export default function SalesReport() {
 
 
   // ============================================================
-  // REAL-TIME SALES LISTENER
+  // FETCH SALES DATA MANUALLY (NOT REAL-TIME)
   // ============================================================
 
-  useEffect(() => {
-    setLoading(true);
+  const fetchSalesData = async (showLoading = true) => {
+    if (showLoading) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
 
-    const driversCollection = collection(db, 'drivers');
+    try {
+      // Load cached data immediately
+      const cachedSales = loadFromLocalStorage('cachedSalesData');
+      const cachedStats = loadFromLocalStorage('cachedSalesStats');
+      const cachedTimestamp = loadFromLocalStorage('cachedSalesTimestamp');
+      
+      if (cachedSales && cachedStats) {
+        setSalesData(cachedSales);
+        setFilteredSales(cachedSales);
+        setTotalStats(cachedStats);
+        setDataSource('cached');
+        
+        if (cachedTimestamp) {
+          setLastUpdated(new Date(cachedTimestamp).toLocaleString());
+        }
+        
+        if (showLoading) {
+          setLoading(false);
+        } else {
+          setRefreshing(false);
+        }
+      }
 
-    const unsubscribe = onSnapshot(
-      driversCollection,
-      (snapshot) => {
+      // Try to fetch fresh data from Firestore
+      if (isOnline) {
+        const driversCollection = collection(db, 'drivers');
+        const snapshot = await getDocs(driversCollection);
+        
         const allSales = [];
-
-
-        // --------------------------------------------------------
-        // READ SALES HISTORY FROM EVERY DRIVER
-        // --------------------------------------------------------
 
         snapshot.docs.forEach((driverDoc) => {
           const data = driverDoc.data();
@@ -147,25 +215,14 @@ export default function SalesReport() {
             data.salesHistory.forEach((sale) => {
               allSales.push({
                 ...sale,
-
-                // Firebase document ID is kept internally
                 driverId: driverDoc.id,
-
-                // Driver name
-                driverName:
-                  data.name ||
-                  sale.driverName ||
-                  'Unknown Driver'
+                driverName: data.name || sale.driverName || 'Unknown Driver'
               });
             });
           }
         });
 
-
-        // --------------------------------------------------------
-        // SORT ALL SALES BY DATE - NEWEST FIRST
-        // --------------------------------------------------------
-
+        // Sort all sales by date - newest first
         const sortedSales = allSales.sort((a, b) => {
           const dateA = toSafeDate(a.date);
           const dateB = toSafeDate(b.date);
@@ -176,20 +233,7 @@ export default function SalesReport() {
           return timeB - timeA;
         });
 
-
-        // --------------------------------------------------------
-        // DO NOT LIMIT THE DATA HERE
-        //
-        // ALL SALES ARE KEPT IN MEMORY.
-        //
-        // The table itself only displays 10 initially.
-        // --------------------------------------------------------
-
-
-        // --------------------------------------------------------
-        // CALCULATE TOTAL REVENUE
-        // --------------------------------------------------------
-
+        // Calculate total revenue
         const totalRevenue = sortedSales.reduce(
           (sum, sale) => {
             return sum + toSafeNumber(sale.totalAmount);
@@ -197,11 +241,7 @@ export default function SalesReport() {
           0
         );
 
-
-        // --------------------------------------------------------
-        // CALCULATE TOTAL LITRES
-        // --------------------------------------------------------
-
+        // Calculate total litres
         const totalLitres = sortedSales.reduce(
           (sum, sale) => {
             return sum + toSafeNumber(sale.litresSold);
@@ -209,52 +249,66 @@ export default function SalesReport() {
           0
         );
 
-
-        // --------------------------------------------------------
-        // TOTAL ORDERS
-        // --------------------------------------------------------
-
+        // Total orders
         const totalOrders = sortedSales.length;
 
-
-        // --------------------------------------------------------
-        // UPDATE STATE
-        // --------------------------------------------------------
-
-        setTotalStats({
+        const stats = {
           totalRevenue,
           totalLitres,
           totalOrders
-        });
+        };
 
+        setTotalStats(stats);
         setSalesData(sortedSales);
         setFilteredSales(sortedSales);
+        setDataSource('live');
+        
+        // Save to localStorage
+        saveToLocalStorage('cachedSalesData', sortedSales);
+        saveToLocalStorage('cachedSalesStats', stats);
+        saveToLocalStorage('cachedSalesTimestamp', Date.now());
+        setLastUpdated(new Date().toLocaleString());
 
-        setLoading(false);
-      },
-      (error) => {
-        console.error(
-          'Error in real-time sales data listener:',
-          error
-        );
+        if (!showLoading) {
+          toast.success(`✅ Data refreshed! ${sortedSales.length} sales transactions`);
+        }
+      } else {
+        // Offline - use cached data only
+        toast.error('You are offline - showing cached data');
+      }
 
+    } catch (error) {
+      console.error('Error fetching sales data:', error);
+      
+      // Fallback to cached data
+      const cachedSales = loadFromLocalStorage('cachedSalesData');
+      const cachedStats = loadFromLocalStorage('cachedSalesStats');
+      
+      if (cachedSales && cachedStats) {
+        setSalesData(cachedSales);
+        setFilteredSales(cachedSales);
+        setTotalStats(cachedStats);
+        setDataSource('cached');
+        toast.error('Showing cached sales data');
+      } else {
         toast.error('Failed to load sales data');
-
+      }
+    } finally {
+      if (showLoading) {
         setLoading(false);
+      } else {
+        setRefreshing(false);
       }
-    );
+    }
+  };
 
 
-    unsubscribeRef.current = unsubscribe;
+  // ============================================================
+  // INITIAL LOAD
+  // ============================================================
 
-
-    // Cleanup on unmount
-    return () => {
-      if (unsubscribeRef.current) {
-        unsubscribeRef.current();
-        unsubscribeRef.current = null;
-      }
-    };
+  useEffect(() => {
+    fetchSalesData(true);
   }, []);
 
 
@@ -472,27 +526,78 @@ export default function SalesReport() {
               </h1>
 
               <p
-                className={`text-base mt-1 ${
+                className={`text-base mt-1 flex items-center gap-3 ${
                   userBackground === 'dark'
                     ? 'text-gray-400'
                     : 'text-gray-500'
                 }`}
               >
                 View all sales transactions
+                
+                {/* Online/Offline Status Badge */}
+                {!isOnline && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-medium">
+                    <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+                    Offline
+                  </span>
+                )}
+                {isOnline && dataSource === 'cached' && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs font-medium">
+                    <span className="w-1.5 h-1.5 bg-yellow-500 rounded-full"></span>
+                    Cached
+                  </span>
+                )}
+                {isOnline && dataSource === 'live' && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-green-100 text-green-700 rounded-full text-xs font-medium">
+                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                    Live
+                  </span>
+                )}
               </p>
+              {lastUpdated && (
+                <p className={`text-sm mt-1 ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
+                  Last updated: {lastUpdated}
+                  {!isOnline && <span className="ml-2 text-yellow-500">⚠️ Offline mode</span>}
+                </p>
+              )}
             </div>
 
-            <Link
-              href="/reports"
-              className={`text-base ${
-                userBackground === 'dark'
-                  ? 'text-gray-400 hover:text-gray-200'
-                  : 'text-gray-500 hover:text-gray-700'
-              } flex items-center space-x-1`}
-            >
-              <span>←</span>
-              <span>Back to Reports</span>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Refresh Button */}
+              <button
+                onClick={() => fetchSalesData(false)}
+                disabled={refreshing}
+                className={`px-4 py-2 text-base font-medium rounded-lg transition flex items-center gap-1 ${
+                  refreshing
+                    ? 'bg-gray-400 cursor-not-allowed'
+                    : isOnline
+                    ? 'bg-blue-500 text-white hover:bg-blue-600'
+                    : 'bg-yellow-500 text-white hover:bg-yellow-600'
+                }`}
+              >
+                {refreshing ? (
+                  <>
+                    <span className="animate-spin">⟳</span> Updating...
+                  </>
+                ) : (
+                  <>
+                    ⟳ {isOnline ? 'Refresh' : 'Reload Cache'}
+                  </>
+                )}
+              </button>
+
+              <Link
+                href="/reports"
+                className={`text-base ${
+                  userBackground === 'dark'
+                    ? 'text-gray-400 hover:text-gray-200'
+                    : 'text-gray-500 hover:text-gray-700'
+                } flex items-center space-x-1`}
+              >
+                <span>←</span>
+                <span>Back to Reports</span>
+              </Link>
+            </div>
 
           </div>
 
@@ -605,6 +710,19 @@ export default function SalesReport() {
                     {' '}of{' '}
                     {salesData.length}
                     {' '}transactions)
+                  </span>
+
+                  {/* Data source indicator on mobile */}
+                  <span className="ml-2 text-xs font-normal">
+                    {!isOnline && (
+                      <span className="text-red-500">⚠️ Offline</span>
+                    )}
+                    {isOnline && dataSource === 'cached' && (
+                      <span className="text-yellow-500">📦 Cached</span>
+                    )}
+                    {isOnline && dataSource === 'live' && (
+                      <span className="text-green-500">🟢 Live</span>
+                    )}
                   </span>
 
                 </h2>

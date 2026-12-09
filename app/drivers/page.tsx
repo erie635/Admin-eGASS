@@ -7,11 +7,10 @@ import {
   getDocs,
   deleteDoc,
   doc,
-  onSnapshot,
   setDoc,
   updateDoc,
   serverTimestamp,
-  getDoc
+  getDoc,
 } from 'firebase/firestore';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
@@ -50,9 +49,61 @@ interface DriverWithDuration extends Driver {
 export default function DriversPage() {
   const [drivers, setDrivers] = useState<DriverWithDuration[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const [userBackground, setUserBackground] = useState('white');
+
+  // Offline state
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [dataSource, setDataSource] = useState('cached');
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+
+  // ============================================================
+  // NETWORK STATUS DETECTION
+  // ============================================================
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast.success('Back online - you can refresh to get latest data');
+    };
+    
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast.error('You are offline - showing cached data');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // ============================================================
+  // HELPER FUNCTIONS FOR LOCAL STORAGE
+  // ============================================================
+
+  const saveToLocalStorage = (key: string, data: any) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch (e) {
+      console.error('Error saving to localStorage:', e);
+    }
+  };
+
+  const loadFromLocalStorage = (key: string) => {
+    try {
+      const data = localStorage.getItem(key);
+      return data ? JSON.parse(data) : null;
+    } catch (e) {
+      console.error('Error loading from localStorage:', e);
+      return null;
+    }
+  };
 
   // Fetch user background
   useEffect(() => {
@@ -357,112 +408,153 @@ export default function DriversPage() {
     };
   };
 
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, 'drivers'),
-      async (snapshot) => {
-        try {
-          const driversData =
-            snapshot.docs.map((doc) => {
-              const data = doc.data();
+  // ============================================================
+  // FETCH DRIVERS MANUALLY (NOT REAL-TIME)
+  // ============================================================
 
-              return {
-                id: doc.id,
-                ...data,
+  const fetchDrivers = async (showLoading = true) => {
+    if (showLoading) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
 
-                lastSeen:
-                  data.lastSeen?.toDate?.() ||
-                  data.lastSeen ||
-                  null,
+    try {
+      // Load cached data immediately
+      const cachedDrivers = loadFromLocalStorage('cachedDrivers');
+      const cachedTimestamp = loadFromLocalStorage('cachedDriversTimestamp');
 
-                onlineSince:
-                  data.onlineSince?.toDate?.() ||
-                  data.onlineSince ||
-                  null,
+      if (cachedDrivers) {
+        setDrivers(cachedDrivers);
+        setDataSource('cached');
 
-                offlineSince:
-                  data.offlineSince?.toDate?.() ||
-                  data.offlineSince ||
-                  null,
-
-                lastStatusChange:
-                  data.lastStatusChange?.toDate?.() ||
-                  data.lastStatusChange ||
-                  null,
-
-                todayStartTime:
-                  data.todayStartTime?.toDate?.() ||
-                  data.todayStartTime ||
-                  null,
-
-                isOnline:
-                  data.isOnline ?? false,
-
-                remainingFuel:
-                  data.remainingFuel || {},
-              };
-            }) as Driver[];
-
-          const driversWithDuration =
-            driversData.map((driver) => {
-              const {
-                duration,
-                statusTime,
-                todayHours,
-              } = calculateDuration(driver);
-
-              return {
-                ...driver,
-                duration,
-                statusTime,
-                todayHours,
-              };
-            });
-
-          setDrivers(driversWithDuration);
-          setLoading(false);
-          setInitialLoadComplete(true);
-
-          if (driversData.length > 0) {
-            Promise.all(
-              driversData.map((driver) =>
-                updateDailyActivity(driver)
-              )
-            ).catch((err) =>
-              console.error(
-                'Error updating daily activities:',
-                err
-              )
-            );
-          }
-        } catch (error) {
-          console.error(
-            'Error processing drivers:',
-            error
-          );
-
-          toast.error(
-            'Failed to load drivers'
-          );
-
-          setLoading(false);
+        if (cachedTimestamp) {
+          setLastUpdated(new Date(cachedTimestamp).toLocaleString());
         }
-      },
-      (error) => {
-        console.error(
-          'Error fetching drivers:',
-          error
-        );
 
-        toast.error(
-          'Failed to load drivers'
-        );
+        if (showLoading) {
+          setLoading(false);
+        } else {
+          setRefreshing(false);
+        }
+      }
 
+      // Try to fetch fresh data from Firestore
+      if (isOnline) {
+        const snapshot = await getDocs(collection(db, 'drivers'));
+
+        const driversData = snapshot.docs.map((doc) => {
+          const data = doc.data();
+
+          return {
+            id: doc.id,
+            ...data,
+            lastSeen:
+              data.lastSeen?.toDate?.() ||
+              data.lastSeen ||
+              null,
+            onlineSince:
+              data.onlineSince?.toDate?.() ||
+              data.onlineSince ||
+              null,
+            offlineSince:
+              data.offlineSince?.toDate?.() ||
+              data.offlineSince ||
+              null,
+            lastStatusChange:
+              data.lastStatusChange?.toDate?.() ||
+              data.lastStatusChange ||
+              null,
+            todayStartTime:
+              data.todayStartTime?.toDate?.() ||
+              data.todayStartTime ||
+              null,
+            isOnline:
+              data.isOnline ?? false,
+            remainingFuel:
+              data.remainingFuel || {},
+          };
+        }) as Driver[];
+
+        const driversWithDuration =
+          driversData.map((driver) => {
+            const {
+              duration,
+              statusTime,
+              todayHours,
+            } = calculateDuration(driver);
+
+            return {
+              ...driver,
+              duration,
+              statusTime,
+              todayHours,
+            };
+          });
+
+        setDrivers(driversWithDuration);
+        setDataSource('live');
+        setLoading(false);
+        setInitialLoadComplete(true);
+
+        // Save to localStorage
+        saveToLocalStorage('cachedDrivers', driversWithDuration);
+        saveToLocalStorage('cachedDriversTimestamp', Date.now());
+        setLastUpdated(new Date().toLocaleString());
+
+        if (driversData.length > 0) {
+          Promise.all(
+            driversData.map((driver) =>
+              updateDailyActivity(driver)
+            )
+          ).catch((err) =>
+            console.error(
+              'Error updating daily activities:',
+              err
+            )
+          );
+        }
+
+        if (!showLoading) {
+          toast.success(`✅ Data refreshed! ${driversWithDuration.length} drivers loaded`);
+        }
+      } else {
+        // Offline - use cached data only
+        if (!showLoading) {
+          toast.error('You are offline - showing cached data');
+        }
         setLoading(false);
       }
-    );
+    } catch (error) {
+      console.error('Error fetching drivers:', error);
 
-    return () => unsubscribe();
+      // Fallback to cached data
+      const cachedDrivers = loadFromLocalStorage('cachedDrivers');
+
+      if (cachedDrivers) {
+        setDrivers(cachedDrivers);
+        setDataSource('cached');
+        toast.error('Showing cached data');
+      } else {
+        toast.error('Failed to load drivers');
+      }
+
+      setLoading(false);
+    } finally {
+      if (showLoading) {
+        setLoading(false);
+      } else {
+        setRefreshing(false);
+      }
+    }
+  };
+
+  // ============================================================
+  // INITIAL LOAD
+  // ============================================================
+
+  useEffect(() => {
+    fetchDrivers(true);
   }, []);
 
   const handleDelete = async (
@@ -485,6 +577,11 @@ export default function DriversPage() {
       toast.success(
         'Driver deleted successfully'
       );
+
+      // Refresh data after delete
+      setTimeout(() => {
+        fetchDrivers(false);
+      }, 1000);
     } catch (error) {
       console.error(
         'Error deleting driver:',
@@ -540,17 +637,66 @@ export default function DriversPage() {
             </h1>
 
             <p
-              className={`text-base mt-1 ${
+              className={`text-base mt-1 flex items-center gap-3 ${
                 userBackground === 'dark'
                   ? 'text-gray-400'
                   : 'text-gray-500'
               }`}
             >
               Manage all drivers in the system
+
+              {/* Online/Offline Status Badge */}
+              {!isOnline && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+                  Offline
+                </span>
+              )}
+              {isOnline && dataSource === 'cached' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-yellow-500 rounded-full"></span>
+                  Cached
+                </span>
+              )}
+              {isOnline && dataSource === 'live' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-green-100 text-green-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                  Live
+                </span>
+              )}
             </p>
+            {lastUpdated && (
+              <p className={`text-sm mt-1 ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
+                Last updated: {lastUpdated}
+                {!isOnline && <span className="ml-2 text-yellow-500">⚠️ Offline mode</span>}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2">
+            {/* Refresh Button */}
+            <button
+              onClick={() => fetchDrivers(false)}
+              disabled={refreshing}
+              className={`px-4 py-2 text-base font-medium rounded-lg transition flex items-center gap-1 ${
+                refreshing
+                  ? 'bg-gray-400 cursor-not-allowed'
+                  : isOnline
+                  ? 'bg-blue-500 text-white hover:bg-blue-600'
+                  : 'bg-yellow-500 text-white hover:bg-yellow-600'
+              }`}
+            >
+              {refreshing ? (
+                <>
+                  <span className="animate-spin">⟳</span> Updating...
+                </>
+              ) : (
+                <>
+                  ⟳ {isOnline ? 'Refresh' : 'Reload Cache'}
+                </>
+              )}
+            </button>
+
             <Link
               href="/drivers/add"
               className="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg text-base font-medium transition flex items-center space-x-2"

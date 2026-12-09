@@ -1,6 +1,6 @@
-'use client';
+﻿'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type FormEvent } from 'react';
 import { db, auth } from '../../../lib/firebase';
 import { 
   collection, doc, updateDoc, onSnapshot, addDoc, 
@@ -10,8 +10,20 @@ import {
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 
+interface Driver {
+  id: string;
+  name?: string;
+  email?: string;
+  numberPlate?: string;
+  isOnline?: boolean;
+  _adminCreated?: boolean;
+  remainingFuel?: Record<string, number>;
+  fuelHistory?: any[];
+  [key: string]: any;
+}
+
 export default function UpdateFuel() {
-  const [drivers, setDrivers] = useState([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
   const [selectedDriverId, setSelectedDriverId] = useState('');
   const [loading, setLoading] = useState(false);
   const [fuelData, setFuelData] = useState({
@@ -26,13 +38,13 @@ export default function UpdateFuel() {
     Kerosene: 0,
     'V-Power': 0
   });
-  const [fuelHistory, setFuelHistory] = useState([]);
+  const [fuelHistory, setFuelHistory] = useState<any[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [showCreateDriver, setShowCreateDriver] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
   const [selectedDriverName, setSelectedDriverName] = useState('');
   const [dateFilter, setDateFilter] = useState('');
-  const [dateFilteredHistory, setDateFilteredHistory] = useState([]);
+  const [dateFilteredHistory, setDateFilteredHistory] = useState<any>({});
   const [showDateFilterModal, setShowDateFilterModal] = useState(false);
   const [isFiltering, setIsFiltering] = useState(false);
   const [userBackground, setUserBackground] = useState('white');
@@ -107,7 +119,7 @@ export default function UpdateFuel() {
     const unsubscribe = onSnapshot(collection(db, 'drivers'), (snapshot) => {
       const driversData = snapshot.docs.map(doc => ({
         id: doc.id,
-        ...doc.data()
+        ...(doc.data() as any)
       }));
       setDrivers(driversData);
       
@@ -130,7 +142,7 @@ export default function UpdateFuel() {
     return () => unsubscribe();
   }, [selectedDriverId]);
 
-  const handleDriverSelect = useCallback((driverId) => {
+  const handleDriverSelect = useCallback((driverId: string) => {
     if (!driverId) {
       setSelectedDriverId('');
       setFuelData({ Petrol: 0, Diesel: 0, Kerosene: 0, 'V-Power': 0 });
@@ -166,36 +178,36 @@ export default function UpdateFuel() {
     }, 100);
   }, [drivers]);
 
-  const handleFuelChange = (type, value) => {
+  const handleFuelChange = (type: keyof typeof fuelData, value: string) => {
     setFuelData(prev => ({
       ...prev,
       [type]: parseFloat(value) || 0
     }));
   };
 
-  const getFuelSummary = (fuelMap) => {
-    const available = [];
+  const getFuelSummary = (fuelMap: Record<string, number | string>) => {
+    const available: string[] = [];
     Object.keys(fuelMap).forEach(key => {
       const value = Number(fuelMap[key]) || 0;
       if (value > 0) {
         available.push(`${key}: ${Math.round(value)}L`);
       }
     });
-    return available.length > 0 ? available.join(' • ') : 'No fuel available';
+    return available.length > 0 ? available.join(' â€¢ ') : 'No fuel available';
   };
 
-  const getFuelSummaryFlutter = (fuelMap) => {
-    const available = [];
+  const getFuelSummaryFlutter = (fuelMap: Record<string, number | string>) => {
+    const available: string[] = [];
     Object.keys(fuelMap).forEach(key => {
       const value = Number(fuelMap[key]) || 0;
       if (value > 10) {
         available.push(`${key}: ${Math.round(value)}L`);
       }
     });
-    return available.length > 0 ? available.join(' • ') : 'No fuel available';
+    return available.length > 0 ? available.join(' â€¢ ') : 'No fuel available';
   };
 
-  const hasFuelToGoOnline = (fuelMap) => {
+  const hasFuelToGoOnline = (fuelMap: Record<string, number | string>) => {
     const values = Object.values(fuelMap);
     for (let i = 0; i < values.length; i++) {
       if (Number(values[i]) > 10) {
@@ -205,7 +217,7 @@ export default function UpdateFuel() {
     return false;
   };
 
-  const formatPhoneNumber = (phone) => {
+  const formatPhoneNumber = (phone: string) => {
     let cleaned = phone.replace(/[^0-9]/g, '');
     if (cleaned.startsWith('0') && cleaned.length >= 10) {
       return cleaned;
@@ -219,7 +231,7 @@ export default function UpdateFuel() {
     return phone;
   };
 
-  const checkFuelHistoryByDate = async (date) => {
+  const checkFuelHistoryByDate = async (date: string) => {
     if (!date) {
       toast.error('Please select a date');
       return;
@@ -241,13 +253,13 @@ export default function UpdateFuel() {
       );
       
       const querySnapshot = await getDocs(q);
-      const historyData = [];
+      const historyData: any[] = [];
       querySnapshot.forEach((doc) => {
-        historyData.push({ id: doc.id, ...doc.data() });
+        historyData.push({ id: doc.id, ...(doc.data() as any) });
       });
 
       const driversSnapshot = await getDocs(collection(db, 'drivers'));
-      const allDriversHistory = [];
+      const allDriversHistory: { driverId: string; driverName: string; history: any[] }[] = [];
       driversSnapshot.forEach((driverDoc) => {
         const driverData = driverDoc.data();
         if (driverData.fuelHistory && Array.isArray(driverData.fuelHistory)) {
@@ -272,7 +284,7 @@ export default function UpdateFuel() {
         totalUpdates: historyData.length + allDriversHistory.reduce((sum, d) => sum + d.history.length, 0)
       };
 
-      setDateFilteredHistory(combinedResults);
+      setDateFilteredHistory(combinedResults as any);
       setDateFilter(date);
       setShowDateFilterModal(true);
 
@@ -283,7 +295,7 @@ export default function UpdateFuel() {
               <div className="flex items-center">
                 <div className="flex-shrink-0">
                   <div className="h-10 w-10 rounded-full bg-yellow-100 flex items-center justify-center text-2xl">
-                    ℹ️
+                    â„¹ï¸
                   </div>
                 </div>
                 <div className="ml-3">
@@ -304,11 +316,11 @@ export default function UpdateFuel() {
           </div>
         ));
       } else {
-        toast.success(`📋 Found ${combinedResults.totalUpdates} fuel update(s) on ${new Date(date).toLocaleDateString()}`);
+        toast.success(`ðŸ“‹ Found ${combinedResults.totalUpdates} fuel update(s) on ${new Date(date).toLocaleDateString()}`);
       }
     } catch (error) {
       console.error('Error checking fuel history:', error);
-      toast.error('Failed to check fuel history: ' + error.message);
+      toast.error('Failed to check fuel history: ' + (error instanceof Error ? error.message : String(error)));
     } finally {
       setIsFiltering(false);
     }
@@ -360,16 +372,16 @@ export default function UpdateFuel() {
         }
       });
       
-      toast.success('🔄 Force refresh sent to driver app!');
+      toast.success('ðŸ”„ Force refresh sent to driver app!');
     } catch (error) {
       console.error('Error refreshing:', error);
-      toast.error('Error refreshing: ' + error.message);
+      toast.error('Error refreshing: ' + (error instanceof Error ? error.message : String(error)));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     
     if (!selectedDriverId) {
@@ -392,11 +404,17 @@ export default function UpdateFuel() {
         'V-Power': Number(fuelData['V-Power']) || 0
       };
       
-      const fuelUpdates = [];
+      const fuelUpdates: Array<{
+        fuelType: keyof typeof cleanFuelData;
+        previousAmount: number;
+        newAmount: number;
+        addedAmount: number;
+        action: 'added' | 'removed';
+      }> = [];
       let totalFuelAdded = 0;
       let totalFuelRemoved = 0;
       
-      Object.keys(cleanFuelData).forEach(fuelType => {
+      (Object.keys(cleanFuelData) as Array<keyof typeof cleanFuelData>).forEach(fuelType => {
         const previousAmount = Number(previousFuelData[fuelType]) || 0;
         const newAmount = Number(cleanFuelData[fuelType]) || 0;
         const addedAmount = newAmount - previousAmount;
@@ -491,25 +509,25 @@ export default function UpdateFuel() {
 
       toast.success(
         <div>
-          <div><strong>✅ Fuel updated for {driver.name || 'driver'}!</strong></div>
+          <div><strong>âœ… Fuel updated for {driver.name || 'driver'}!</strong></div>
           <div className="text-xs mt-1">{fuelSummary}</div>
           <div className="text-xs mt-1 text-green-600">
-            Status: {hasFuel ? '🟢 Available to go online' : '🔴 Not enough fuel (need > 10L)'}
+            Status: {hasFuel ? 'ðŸŸ¢ Available to go online' : 'ðŸ”´ Not enough fuel (need > 10L)'}
           </div>
-          <div className="text-xs mt-1 text-blue-500">🔄 Driver app will update automatically</div>
+          <div className="text-xs mt-1 text-blue-500">ðŸ”„ Driver app will update automatically</div>
         </div>,
         { duration: 6000 }
       );
       
     } catch (error) {
       console.error('Error updating fuel:', error);
-      toast.error('Failed to update fuel: ' + error.message);
+      toast.error('Failed to update fuel: ' + (error instanceof Error ? error.message : String(error)));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCreateDriver = async (e) => {
+  const handleCreateDriver = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setCreateLoading(true);
 
@@ -534,7 +552,7 @@ export default function UpdateFuel() {
       const now = new Date().toISOString();
       const fuelSummary = getFuelSummaryFlutter(remainingFuel);
 
-      const driverData = {
+      const driverData: Record<string, any> = {
         'userId': docId,
         'name': newDriver.name,
         'phone': formattedPhone,
@@ -588,7 +606,7 @@ export default function UpdateFuel() {
       };
 
       if (hasFuel) {
-        const fuelUpdates = Object.keys(remainingFuel).map(key => ({
+        const fuelUpdates = (Object.keys(remainingFuel) as Array<keyof typeof remainingFuel>).map(key => ({
           fuelType: key,
           previousAmount: 0,
           newAmount: remainingFuel[key],
@@ -606,8 +624,8 @@ export default function UpdateFuel() {
           fuelAvailable: fuelSummary,
           fuelUpdates: fuelUpdates,
           remainingFuelAfter: remainingFuel,
-          totalFuel: Object.values(remainingFuel).reduce((a, b) => a + Number(b), 0),
-          totalAdded: Object.values(remainingFuel).reduce((a, b) => a + Number(b), 0),
+          totalFuel: Object.values(remainingFuel).reduce((a: any, b: any) => a + Number(b), 0),
+          totalAdded: Object.values(remainingFuel).reduce((a: any, b: any) => a + Number(b), 0),
           totalRemoved: 0,
           updatedBy: 'Admin'
         };
@@ -643,7 +661,7 @@ export default function UpdateFuel() {
 
       toast.success(
         <div>
-          <div><strong>✅ Driver created successfully!</strong></div>
+          <div><strong>âœ… Driver created successfully!</strong></div>
           <div className="text-xs mt-1">Name: {newDriver.name}</div>
           <div className="text-xs">Email: {newDriver.email}</div>
           <div className="text-xs mt-1 text-green-600">Fuel: {fuelSummary}</div>
@@ -666,13 +684,13 @@ export default function UpdateFuel() {
 
     } catch (error) {
       console.error('Error creating driver:', error);
-      toast.error('Failed to create driver: ' + error.message);
+      toast.error('Failed to create driver: ' + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setCreateLoading(false);
     }
   };
 
-  const viewDriverHistory = async (driverId) => {
+  const viewDriverHistory = async (driverId: string) => {
     try {
       const driver = drivers.find(d => d.id === driverId);
       if (driver && driver.fuelHistory && Array.isArray(driver.fuelHistory) && driver.fuelHistory.length > 0) {
@@ -684,13 +702,13 @@ export default function UpdateFuel() {
       const historyRef = collection(db, 'drivers', driverId, 'fuelHistory');
       const q = query(historyRef, orderBy('timestamp', 'desc'));
       const querySnapshot = await getDocs(q);
-      const historyData = [];
+      const historyData: any[] = [];
       querySnapshot.forEach((doc) => {
-        historyData.push({ id: doc.id, ...doc.data() });
+        historyData.push({ id: doc.id, ...(doc.data() as any) });
       });
       
       if (historyData.length === 0) {
-        toast.info('No fuel history found for this driver');
+        (toast as any).info('No fuel history found for this driver');
         return;
       }
       
@@ -707,7 +725,7 @@ export default function UpdateFuel() {
       <div className="max-w-7xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className={`text-3xl font-bold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>⛽ Update Driver Fuel</h1>
+            <h1 className={`text-3xl font-bold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>â›½ Update Driver Fuel</h1>
             <p className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>Update fuel levels for individual drivers</p>
             {selectedDriverName && (
               <p className={`text-base text-blue-600 mt-1`}>Selected: <strong>{selectedDriverName}</strong></p>
@@ -715,7 +733,7 @@ export default function UpdateFuel() {
           </div>
           <div className="flex space-x-3">
             <Link href="/fuel" className={`text-base ${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'} flex items-center space-x-1`}>
-              <span>←</span>
+              <span>â†</span>
               <span>Back to Fuel</span>
             </Link>
             <button
@@ -739,12 +757,12 @@ export default function UpdateFuel() {
                 <option value="">Select a driver...</option>
                 {drivers.map(driver => {
                   const hasFuel = driver.remainingFuel && Object.values(driver.remainingFuel).some(v => Number(v) > 10);
-                  const fuelCount = driver.remainingFuel ? Object.values(driver.remainingFuel).reduce((a, b) => a + Number(b), 0) : 0;
+                  const fuelCount = driver.remainingFuel ? Object.values(driver.remainingFuel).reduce((a: any, b: any) => a + Number(b), 0) : 0;
                   return (
                     <option key={driver.id} value={driver.id}>
                       {driver.name} - {driver.email}
                       {driver._adminCreated ? ' (Admin)' : ' (App)'}
-                      {hasFuel ? ` 🟢 ${Math.round(fuelCount)}L` : ' 🔴 No Fuel'}
+                      {hasFuel ? ` ðŸŸ¢ ${Math.round(fuelCount)}L` : ' No Fuel'}
                     </option>
                   );
                 })}
@@ -754,7 +772,7 @@ export default function UpdateFuel() {
             {selectedDriverId && (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {Object.keys(fuelData).map((fuelType) => {
+                  {(Object.keys(fuelData) as Array<keyof typeof fuelData>).map((fuelType) => {
                     const previous = Number(previousFuelData[fuelType]) || 0;
                     const current = Number(fuelData[fuelType]) || 0;
                     const difference = current - previous;
@@ -792,7 +810,7 @@ export default function UpdateFuel() {
                       </p>
                       <p className="text-sm mt-1 text-gray-600">
                         Total: {totalFuel.toFixed(0)}L
-                        {hasFuel ? ' ✅ Available for online' : ' ❌ Need at least 10L of any fuel to go online'}
+                        {hasFuel ? ' âœ… Available for online' : ' âŒ Need at least 10L of any fuel to go online'}
                       </p>
                       <p className="text-sm mt-1 text-gray-400">
                         * Flutter requires any fuel type &gt; 10L to go online
@@ -808,7 +826,7 @@ export default function UpdateFuel() {
                       onClick={() => viewDriverHistory(selectedDriverId)}
                       className={`px-4 py-2.5 text-base font-medium ${userBackground === 'dark' ? 'text-blue-400 bg-blue-900/30 hover:bg-blue-900/50' : 'text-blue-600 bg-blue-50 hover:bg-blue-100'} rounded-lg transition`}
                     >
-                      📜 View History
+                      ðŸ“œ View History
                     </button>
                     <button
                       type="button"
@@ -816,7 +834,7 @@ export default function UpdateFuel() {
                       disabled={loading}
                       className={`px-4 py-2.5 text-base font-medium ${userBackground === 'dark' ? 'text-orange-400 bg-orange-900/30 hover:bg-orange-900/50' : 'text-orange-600 bg-orange-50 hover:bg-orange-100'} rounded-lg transition disabled:opacity-50`}
                     >
-                      🔄 Force Refresh
+                      ðŸ”„ Force Refresh
                     </button>
                   </div>
                   <div className="flex space-x-3">
@@ -857,7 +875,7 @@ export default function UpdateFuel() {
                   onClick={() => setShowHistory(false)}
                   className={`${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
                 >
-                  ✕
+                  âœ•
                 </button>
               </div>
               {!fuelHistory || fuelHistory.length === 0 ? (
@@ -885,7 +903,7 @@ export default function UpdateFuel() {
                         </div>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-2">
-                        {entry.fuelUpdates && entry.fuelUpdates.map((update, uidx) => (
+                        {entry.fuelUpdates && entry.fuelUpdates.map((update: { fuelType: string; addedAmount: number }, uidx: number) => (
                           <span key={uidx} className={`text-sm px-2 py-1 rounded ${userBackground === 'dark' ? 'bg-gray-700' : 'bg-gray-100'}`}>
                             {update.fuelType}: 
                             <span className={update.addedAmount > 0 ? 'text-green-600' : 'text-red-600'}>
@@ -914,34 +932,34 @@ export default function UpdateFuel() {
               <div className="flex justify-between items-center mb-4">
                 <div>
                   <h3 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-                    📊 Fuel Top-ups for {new Date(dateFilter).toLocaleDateString()}
+                    ðŸ“Š Fuel Top-ups for {new Date(dateFilter).toLocaleDateString()}
                   </h3>
                   <p className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
-                    {dateFilteredHistory.driverHistory?.reduce((sum, d) => sum + d.history.length, 0) || 0} top-up(s) found
+                    {dateFilteredHistory.driverHistory?.reduce((sum: number, d: { history: unknown[] }) => sum + d.history.length, 0) || 0} top-up(s) found
                   </p>
                 </div>
                 <button
                   onClick={() => setShowDateFilterModal(false)}
                   className={`${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
                 >
-                  ✕
+                  âœ•
                 </button>
               </div>
 
               {!dateFilteredHistory.driverHistory || dateFilteredHistory.driverHistory.length === 0 ? (
                 <div className="text-center py-12">
-                  <div className="text-6xl mb-4">🔍</div>
+                  <div className="text-6xl mb-4">ðŸ”</div>
                   <h4 className={`text-xl font-medium ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>No fuel top-ups found</h4>
                   <p className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'} mt-1`}>No drivers received fuel on {new Date(dateFilter).toLocaleDateString()}</p>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {dateFilteredHistory.driverHistory.map((driverEntry, idx) => (
+                  {dateFilteredHistory.driverHistory.map((driverEntry: { driverName: string; history: any[] }, idx: number) => (
                     <div key={`driver-${idx}`} className={`border rounded-lg p-4 ${userBackground === 'dark' ? 'border-blue-700 bg-blue-900/20' : 'border-blue-200 bg-blue-50'}`}>
                       <div className="flex items-center justify-between mb-3">
                         <div>
                           <p className={`text-base font-semibold ${userBackground === 'dark' ? 'text-blue-300' : 'text-blue-800'}`}>
-                            🚛 {driverEntry.driverName}
+                            ðŸš› {driverEntry.driverName}
                           </p>
                           <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
                             {driverEntry.history.length} top-up(s) on this day
@@ -986,7 +1004,7 @@ export default function UpdateFuel() {
                             
                             <div className="mt-2 flex flex-wrap gap-2">
                               {entry.fuelUpdates && entry.fuelUpdates.length > 0 ? (
-                                entry.fuelUpdates.map((update, uidx) => {
+                                entry.fuelUpdates.map((update: any, uidx: number) => {
                                   const isAddUpdate = update.addedAmount > 0 || update.action === 'add' || update.action === 'top-up';
                                   const updateAmount = Math.abs(update.addedAmount || update.amount || 0);
                                   if (updateAmount === 0) return null;
@@ -997,7 +1015,7 @@ export default function UpdateFuel() {
                                         {isAddUpdate ? '+' : '-'}{updateAmount.toFixed(0)}L
                                         {update.previousAmount !== undefined && (
                                           <span className="text-gray-400 font-normal">
-                                            {' '}({update.previousAmount.toFixed(0)} → {update.newAmount.toFixed(0)}L)
+                                            {' '}({update.previousAmount.toFixed(0)} â†’ {update.newAmount.toFixed(0)}L)
                                           </span>
                                         )}
                                       </span>
@@ -1015,7 +1033,7 @@ export default function UpdateFuel() {
                               
                               {entry.fuelAvailable && (
                                 <span className="text-sm bg-blue-50 px-2 py-1 rounded text-blue-700">
-                                  📊 {entry.fuelAvailable}
+                                  ðŸ“Š {entry.fuelAvailable}
                                 </span>
                               )}
                             </div>
@@ -1025,7 +1043,7 @@ export default function UpdateFuel() {
                                 <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
                                   Remaining: {Object.entries(entry.remainingFuelAfter).map(([key, val]) => 
                                     `${key}: ${Number(val).toFixed(0)}L`
-                                  ).join(' • ')}
+                                  ).join(' â€¢ ')}
                                 </p>
                               </div>
                             )}
@@ -1039,7 +1057,7 @@ export default function UpdateFuel() {
               
               <div className="mt-4 pt-4 border-t ${userBackground === 'dark' ? 'border-gray-700' : 'border-gray-200'}">
                 <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-400'}`}>
-                  💡 Showing all drivers who received fuel top-ups on {new Date(dateFilter).toLocaleDateString()}
+                  ðŸ’¡ Showing all drivers who received fuel top-ups on {new Date(dateFilter).toLocaleDateString()}
                 </p>
               </div>
             </div>
@@ -1056,7 +1074,7 @@ export default function UpdateFuel() {
                   onClick={() => setShowCreateDriver(false)}
                   className={`${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
                 >
-                  ✕
+                  âœ•
                 </button>
               </div>
 
@@ -1122,7 +1140,7 @@ export default function UpdateFuel() {
                   </div>
 
                   <div className="border-t pt-4">
-                    <h4 className={`text-lg font-medium ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-3`}>⛽ Initial Fuel</h4>
+                    <h4 className={`text-lg font-medium ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-3`}>â›½ Initial Fuel</h4>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                       <div>
                         <label className={`block text-base font-medium ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-700'} mb-1`}>Petrol (L)</label>
@@ -1198,7 +1216,7 @@ export default function UpdateFuel() {
 
         {/* Date Filter Section */}
         <div className={`rounded-xl shadow-sm p-6 border ${userBackground === 'dark' ? 'border-gray-700' : 'border-gray-100'} ${getCardClass()}`}>
-          <h2 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-4`}>📅 Check Fuel Top-ups by Date</h2>
+          <h2 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-4`}>ðŸ“… Check Fuel Top-ups by Date</h2>
           <div className="flex flex-wrap items-center gap-4">
             <div>
               <label className={`block text-base font-medium ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-700'} mb-1`}>Select Date</label>
@@ -1221,7 +1239,7 @@ export default function UpdateFuel() {
               disabled={isFiltering}
               className="px-4 py-2.5 text-base font-medium text-white bg-blue-500 rounded-lg hover:bg-blue-600 transition disabled:opacity-50 mt-6"
             >
-              {isFiltering ? 'Checking...' : '🔍 Check Top-ups'}
+              {isFiltering ? 'Checking...' : 'ðŸ” Check Top-ups'}
             </button>
             {dateFilter && (
               <span className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'} mt-6`}>
@@ -1237,3 +1255,6 @@ export default function UpdateFuel() {
     </div>
   );
 }
+
+
+

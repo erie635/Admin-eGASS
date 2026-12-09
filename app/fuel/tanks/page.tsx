@@ -4,14 +4,14 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { db, auth } from '../../../lib/firebase'; 
 import { 
   collection, 
-  onSnapshot, 
   doc, 
   updateDoc, 
   getDoc, 
   setDoc, 
   query, 
   where, 
-  runTransaction 
+  runTransaction,
+  getDocs,
 } from 'firebase/firestore'; 
 import Link from 'next/link'; 
 import toast from 'react-hot-toast'; 
@@ -493,6 +493,7 @@ export default function FuelTanks() {
     useState<FuelStock>(DEFAULT_STOCK); 
  
   const [loading, setLoading] = useState(true); 
+  const [refreshing, setRefreshing] = useState(false);
  
   const [selectedFuel, setSelectedFuel] = 
     useState<FuelType>('Petrol'); 
@@ -526,6 +527,11 @@ export default function FuelTanks() {
   const [userBackground, setUserBackground] = 
     useState('white'); 
 
+  // Offline state
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [dataSource, setDataSource] = useState('cached');
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+
   // Separate import and driver fuel activities
   const [importActivities, setImportActivities] = 
     useState<ActivityEntry[]>([]); 
@@ -551,9 +557,6 @@ export default function FuelTanks() {
  
   const processingQueueRef = 
     useRef<Set<string>>(new Set()); 
- 
-  const listenerUnsubscribeRef = 
-    useRef<(() => void) | null>(null); 
  
   const processedDeliveriesRef = 
     useRef<Set<string>>(new Set()); 
@@ -592,6 +595,53 @@ export default function FuelTanks() {
       selectedFuel; 
   }, [selectedFuel]); 
  
+ 
+  // ========================================================== 
+  // NETWORK STATUS DETECTION
+  // ==========================================================
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast.success('Back online - you can refresh to get latest data');
+    };
+    
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast.error('You are offline - showing cached data');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // ========================================================== 
+  // HELPER FUNCTIONS FOR LOCAL STORAGE
+  // ==========================================================
+
+  const saveToLocalStorage = (key: string, data: any) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch (e) {
+      console.error('Error saving to localStorage:', e);
+    }
+  };
+
+  const loadFromLocalStorage = (key: string) => {
+    try {
+      const data = localStorage.getItem(key);
+      return data ? JSON.parse(data) : null;
+    } catch (e) {
+      console.error('Error loading from localStorage:', e);
+      return null;
+    }
+  };
+
  
   // ========================================================== 
   // USER BACKGROUND 
@@ -717,187 +767,131 @@ export default function FuelTanks() {
  
  
   // ========================================================== 
-  // INITIAL DATA 
+  // FUEL STATUS - MOVED BEFORE renderFuelTank
   // ========================================================== 
  
-  useEffect(() => { 
-    const loadInitialData = async () => { 
-      try { 
-        const docRef = 
-          doc(db, 'company', 'fuelStock'); 
+  const getFuelStatus = 
+    useCallback( 
+      (fuelType: FuelType) => { 
+        const amount = 
+          totalStock[fuelType] || 
+          0; 
  
-        const docSnap = 
-          await getDoc(docRef); 
+        const capacity = 
+          TANK_CAPACITY[fuelType] || 
+          100000; 
  
-        if (docSnap.exists()) { 
-          const data = docSnap.data(); 
+        const percentage = 
+          Math.min( 
+            (amount / capacity) * 
+              100, 
+            100 
+          ); 
  
-          const logs: ActivityEntry[] = 
-            data.activityLog || []; 
+        let status = { 
+          color: '', 
+          label: '', 
+          icon: '' 
+        }; 
  
-          const stock: FuelStock = { 
-            ...DEFAULT_STOCK, 
-            ...(data.stock || {}) 
+        if ( 
+          percentage >= 100 || 
+          amount >= capacity 
+        ) { 
+          status = { 
+            color: 
+              'text-red-600', 
+            label: 'FULL', 
+            icon: '🔴' 
           }; 
- 
-          setActivityLog(logs); 
-          setFuelDeliveries( 
-            data.fuelDeliveries || [] 
-          ); 
-          setFilteredActivities(logs); 
- 
-          // Separate imports and driver fuel
-          const imports = logs.filter(entry => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
-          const driverFuel = logs.filter(entry => isDriverFuelEntry(entry) || entry.action === 'remove');
-          
-          setImportActivities(imports);
-          setDriverFuelActivities(driverFuel);
- 
-          setTotalStock(stock); 
-          setPreviousStock(stock); 
- 
-          activityLogRef.current = logs; 
-          previousStockRef.current = stock; 
+        } else if ( 
+          percentage > 80 
+        ) { 
+          status = { 
+            color: 
+              'text-green-600', 
+            label: 'Full', 
+            icon: '🟢' 
+          }; 
+        } else if ( 
+          percentage > 50 
+        ) { 
+          status = { 
+            color: 
+              'text-yellow-600', 
+            label: 'Moderate', 
+            icon: '🟡' 
+          }; 
+        } else if ( 
+          percentage > 20 
+        ) { 
+          status = { 
+            color: 
+              'text-orange-600', 
+            label: 'Low', 
+            icon: '🟠' 
+          }; 
         } else { 
-          await setDoc(docRef, { 
-            stock: DEFAULT_STOCK, 
-            activityLog: [], 
-            lastUpdated: new Date().toISOString() 
-          }); 
- 
-          setTotalStock(DEFAULT_STOCK); 
-          setPreviousStock(DEFAULT_STOCK); 
-          setActivityLog([]); 
-          setFilteredActivities([]); 
-          setImportActivities([]);
-          setDriverFuelActivities([]);
+          status = { 
+            color: 
+              'text-red-600', 
+            label: 'Critical', 
+            icon: '🔴' 
+          }; 
         } 
-      } catch (error) { 
-        console.error( 
-          'Error loading data:', 
-          error 
-        ); 
-      } finally { 
-        setLoading(false); 
-      } 
-    }; 
  
-    loadInitialData(); 
-  }, []); 
+        return { 
+          percentage, 
+          status, 
+          amount, 
+          capacity 
+        }; 
+      }, 
+      [totalStock] 
+    ); 
  
  
   // ========================================================== 
-  // DATE FILTER 
+  // TODAY'S DELIVERIES - MOVED BEFORE renderFuelTank
   // ========================================================== 
  
-  const filterActivitiesByDate = 
+  const getTodayDeliveries = 
     useCallback(() => { 
-      setIsFiltering(true); 
+      const today = 
+        new Date().toDateString(); 
  
-      try { 
-        let filtered = [...activityLog]; 
+      const totalByFuel: Record< 
+        string, 
+        number 
+      > = {}; 
  
-        if (dateFrom) { 
-          const fromDate = 
-            new Date(dateFrom); 
+      fuelDeliveries 
+        .filter( 
+          d => 
+            d.createdAt && 
+            new Date( 
+              d.createdAt 
+            ).toDateString() === 
+              today 
+        ) 
+        .forEach(d => { 
+          if (d.fuelType) { 
+            totalByFuel[ 
+              d.fuelType 
+            ] = 
+              (totalByFuel[ 
+                d.fuelType 
+              ] || 0) + 
+              (d.amount || 0); 
+          } 
+        }); 
  
-          fromDate.setHours( 
-            0, 
-            0, 
-            0, 
-            0 
-          ); 
- 
-          filtered = filtered.filter( 
-            entry => 
-              entry.timestamp && 
-              new Date(entry.timestamp) >= 
-                fromDate 
-          ); 
-        } 
- 
-        if (dateTo) { 
-          const toDate = 
-            new Date(dateTo); 
- 
-          toDate.setHours( 
-            23, 
-            59, 
-            59, 
-            999 
-          ); 
- 
-          filtered = filtered.filter( 
-            entry => 
-              entry.timestamp && 
-              new Date(entry.timestamp) <= 
-                toDate 
-          ); 
-        } 
- 
-        setFilteredActivities(filtered); 
- 
-        // Separate filtered activities
-        const imports = filtered.filter(entry => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
-        const driverFuel = filtered.filter(entry => isDriverFuelEntry(entry) || entry.action === 'remove');
-        
-        setImportActivities(imports);
-        setDriverFuelActivities(driverFuel);
- 
-        if (filtered.length === 0) { 
-          toast('No activities found'); 
-        } else { 
-          toast.success( 
-            `Found ${filtered.length} activities` 
-          ); 
-        } 
-      } catch (error) { 
-        console.error( 
-          'Error filtering activities:', 
-          error 
-        ); 
- 
-        toast.error( 
-          'Failed to filter activities' 
-        ); 
-      } finally { 
-        setIsFiltering(false); 
-      } 
-    }, [activityLog, dateFrom, dateTo]); 
- 
- 
-  const resetDateFilter = 
-    useCallback(() => { 
-      setDateFrom(''); 
-      setDateTo(''); 
-      setFilteredActivities(activityLog); 
-      
-      // Reset separation
-      const imports = activityLog.filter(entry => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
-      const driverFuel = activityLog.filter(entry => isDriverFuelEntry(entry) || entry.action === 'remove');
-      
-      setImportActivities(imports);
-      setDriverFuelActivities(driverFuel);
-      
-      toast('Date filter cleared'); 
-    }, [activityLog]); 
+      return totalByFuel; 
+    }, [fuelDeliveries]); 
  
  
   // ========================================================== 
-  // UPDATE SEPARATED LISTS WHEN ACTIVITY LOG CHANGES 
-  // ========================================================== 
- 
-  useEffect(() => { 
-    const imports = activityLog.filter(entry => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
-    const driverFuel = activityLog.filter(entry => isDriverFuelEntry(entry) || entry.action === 'remove');
-    
-    setImportActivities(imports);
-    setDriverFuelActivities(driverFuel);
-  }, [activityLog]); 
- 
- 
-  // ========================================================== 
-  // IMPORT SUMMARY 
+  // IMPORT SUMMARY - MOVED BEFORE renderFuelTank
   // ========================================================== 
  
   const importSummary = useMemo(() => { 
@@ -1013,7 +1007,7 @@ export default function FuelTanks() {
  
  
   // ========================================================== 
-  // DRIVER FUEL SUMMARY 
+  // DRIVER FUEL SUMMARY - MOVED BEFORE renderFuelTank
   // ========================================================== 
  
   const driverFuelSummary = useMemo(() => { 
@@ -1093,805 +1087,7 @@ export default function FuelTanks() {
  
  
   // ========================================================== 
-  // FUEL DEDUCTION (Driver Fuel Top-up) 
-  // ========================================================== 
- 
-  const performFuelDeduction = 
-    useCallback( 
-      async ( 
-        fuelType: FuelType | string, 
-        amount: number, 
-        logEntry: ActivityEntry 
-      ) => { 
-        const transactionId = 
-          logEntry.deliveryId || 
-          logEntry.saleId || 
-          `${fuelType}-${amount}`; 
- 
-        const dedupKey = 
-          `remove-${fuelType}-${amount}-${transactionId}`; 
- 
-        if ( 
-          processingQueueRef.current.has( 
-            dedupKey 
-          ) 
-        ) { 
-          return; 
-        } 
- 
-        processingQueueRef.current.add( 
-          dedupKey 
-        ); 
- 
-        try { 
-          if ( 
-            !fuelType || 
-            !amount || 
-            amount <= 0 
-          ) { 
-            return; 
-          } 
- 
-          const result = 
-            await validateAndUpdateFuelStock( 
-              fuelType, 
-              amount, 
-              'remove', 
-              logEntry.reason || 
-                `Fuel delivery of ${amount}L ${fuelType}`, 
-              logEntry.updatedBy || 'System (Auto)' ,
-              0,
-              0,
-              '',
-              false
-            ); 
- 
-          if (result?.success) { 
-            setTotalStock(prev => ({ 
-              ...prev, 
-              [fuelType as FuelType]: 
-                result.newAmount 
-            })); 
- 
-            setPreviousStock(prev => ({ 
-              ...prev, 
-              [fuelType as FuelType]: 
-                result.previousAmount 
-            })); 
- 
-            setAnimate(true); 
- 
-            setTimeout( 
-              () => setAnimate(false), 
-              800 
-            ); 
- 
-            const docRef = 
-              doc( 
-                db, 
-                'company', 
-                'fuelStock' 
-              ); 
- 
-            const docSnap = 
-              await getDoc(docRef); 
- 
-            if (docSnap.exists()) { 
-              const data = 
-                docSnap.data(); 
- 
-              const logs = 
-                data.activityLog || []; 
- 
-              setActivityLog(logs); 
-              setFilteredActivities( 
-                logs 
-              ); 
- 
-              activityLogRef.current = 
-                logs; 
-            } 
- 
-            toast.success( 
-              `${amount}L ${fuelType} given to driver - Remaining: ${result.newAmount.toFixed( 
-                1 
-              )}L`, 
-              { 
-                duration: 4000, 
-                icon: '🚛' 
-              } 
-            ); 
-          } 
-        } catch (error: any) { 
-          console.error( 
-            'Error performing fuel deduction:', 
-            error 
-          ); 
- 
-          toast.error( 
-            `${error?.message || 'Fuel deduction failed'}` 
-          ); 
-        } finally { 
-          setTimeout(() => { 
-            processingQueueRef.current.delete( 
-              dedupKey 
-            ); 
-          }, 5000); 
-        } 
-      }, 
-      [] 
-    ); 
- 
- 
-  // ========================================================== 
-  // FUEL ADDITION (Import) 
-  // ========================================================== 
- 
-  const performFuelAddition = 
-    useCallback( 
-      async ( 
-        fuelType: FuelType | string, 
-        amount: number, 
-        logEntry: ActivityEntry 
-      ) => { 
-        const dedupKey = 
-          `add-${fuelType}-${amount}-${logEntry.importReference || Date.now()}`; 
- 
-        if ( 
-          processingQueueRef.current.has( 
-            dedupKey 
-          ) 
-        ) { 
-          return; 
-        } 
- 
-        processingQueueRef.current.add( 
-          dedupKey 
-        ); 
- 
-        try { 
-          if ( 
-            !fuelType || 
-            !amount || 
-            amount <= 0 
-          ) { 
-            return; 
-          } 
- 
-          const pricePerLiter = 
-            getImportPricePerLiter( 
-              logEntry 
-            ); 
- 
-          const totalImportCost = 
-            getImportTotalCost( 
-              logEntry 
-            ); 
- 
-          const result = 
-            await validateAndUpdateFuelStock( 
-              fuelType, 
-              amount, 
-              'add', 
-              logEntry.reason || 
-                `Imported ${amount}L ${fuelType}`, 
-              logEntry.updatedBy || 
-                'Admin', 
-              pricePerLiter, 
-              totalImportCost, 
-              logEntry.importReference || 
-                '' ,
-              false
-            ); 
- 
-          if (result?.success) { 
-            setTotalStock(prev => ({ 
-              ...prev, 
-              [fuelType as FuelType]: 
-                result.newAmount 
-            })); 
- 
-            setPreviousStock(prev => ({ 
-              ...prev, 
-              [fuelType as FuelType]: 
-                result.previousAmount 
-            })); 
- 
-            setAnimate(true); 
- 
-            setTimeout( 
-              () => setAnimate(false), 
-              800 
-            ); 
- 
-            const docRef = 
-              doc( 
-                db, 
-                'company', 
-                'fuelStock' 
-              ); 
- 
-            const docSnap = 
-              await getDoc(docRef); 
- 
-            if (docSnap.exists()) { 
-              const data = 
-                docSnap.data(); 
- 
-              const logs = 
-                data.activityLog || []; 
- 
-              setActivityLog(logs); 
-              setFilteredActivities( 
-                logs 
-              ); 
- 
-              activityLogRef.current = 
-                logs; 
-            } 
- 
-            const priceMessage = 
-              pricePerLiter > 0 
-                ? ` @ KSh ${pricePerLiter.toFixed( 
-                    2 
-                  )}/L` 
-                : ''; 
- 
-            toast.success( 
-              `${amount}L ${fuelType} imported${priceMessage} - New total: ${result.newAmount.toFixed( 
-                1 
-              )}L`, 
-              { 
-                duration: 4000, 
-                icon: '📦' 
-              } 
-            ); 
-          } 
-        } catch (error: any) { 
-          console.error( 
-            'Error performing fuel addition:', 
-            error 
-          ); 
- 
-          toast.error( 
-            `${error?.message || 'Fuel addition failed'}` 
-          ); 
-        } finally { 
-          setTimeout(() => { 
-            processingQueueRef.current.delete( 
-              dedupKey 
-            ); 
-          }, 5000); 
-        } 
-      }, 
-      [] 
-    ); 
- 
- 
-  // ========================================================== 
-  // REAL-TIME FIRESTORE LISTENERS 
-  // ========================================================== 
- 
-  useEffect(() => { 
-    if (loading) return; 
- 
-    if ( 
-      listenerUnsubscribeRef.current 
-    ) { 
-      listenerUnsubscribeRef.current(); 
-      listenerUnsubscribeRef.current = 
-        null; 
-    } 
- 
- 
-    // -------------------------------------------------------- 
-    // FUEL DELIVERIES 
-    // -------------------------------------------------------- 
- 
-    const deliveriesQuery = 
-      query( 
-        collection( 
-          db, 
-          'fuelDeliveries' 
-        ), 
-        where( 
-          'status', 
-          '==', 
-          'completed' 
-        ) 
-      ); 
- 
-    const unsubscribeDeliveries = 
-      onSnapshot( 
-        deliveriesQuery, 
-        async snapshot => { 
-          const deliveries = 
-            snapshot.docs.map( 
-              item => ({ 
-                id: item.id, 
-                ...item.data() 
-              }) 
-            ); 
- 
-          setFuelDeliveries( 
-            deliveries 
-          ); 
- 
-          for (const delivery of deliveries) { 
-            const deliveryKey = 
-              `${delivery.id}-${delivery.fuelType}-${delivery.amount}`; 
- 
-            if ( 
-              !processedDeliveriesRef.current.has( 
-                deliveryKey 
-              ) && 
-              delivery.fuelType && 
-              delivery.amount 
-            ) { 
-              processedDeliveriesRef.current.add( 
-                deliveryKey 
-              ); 
- 
-              setProcessedDeliveries( 
-                prev => 
-                  new Set([ 
-                    ...prev, 
-                    deliveryKey 
-                  ]) 
-              ); 
- 
-              const logEntry: ActivityEntry = 
-                { 
-                  fuelType: 
-                    delivery.fuelType, 
-                  amount: 
-                    delivery.amount, 
-                  action: 'remove', 
-                  actionType: 
-                    'Driver Fuel Top-up', 
-                  reason: 
-                    `Driver ${delivery.driverName || 'Unknown'} received ${delivery.amount}L ${delivery.fuelType}`, 
-                  timestamp: 
-                    new Date().toISOString(), 
-                  date: 
-                    new Date().toLocaleString(), 
-                  deliveryId: 
-                    delivery.id, 
-                  driverName: 
-                    delivery.driverName || 
-                    'Unknown Driver', 
-                  driverId: 
-                    delivery.driverId || 
-                    delivery.driverId || 
-                    '', 
-                  customerName: 
-                    delivery.customerName || 
-                    'Unknown Customer', 
-                  updatedBy: 
-                    delivery.updatedBy ||
-                    delivery.adminName ||
-                    'System (Auto)', 
-                  truckNumber: 
-                    delivery.truckNumber || 
-                    'N/A', 
-                  adminName:
-                    delivery.adminName ||
-                    delivery.updatedBy ||
-                    'System (Auto)' 
-                }; 
- 
-              await performFuelDeduction( 
-                delivery.fuelType, 
-                delivery.amount, 
-                logEntry 
-              ); 
- 
-              try { 
-                await updateDoc( 
-                  doc( 
-                    db, 
-                    'fuelDeliveries', 
-                    delivery.id 
-                  ), 
-                  { 
-                    deductedFromTank: 
-                      true, 
-                    deductedAt: 
-                      new Date().toISOString() 
-                  } 
-                ); 
-              } catch ( 
-                updateError 
-              ) { 
-                console.error( 
-                  `Error updating delivery ${delivery.id}:`, 
-                  updateError 
-                ); 
-              } 
-            } 
-          } 
-        }, 
-        error => { 
-          console.error( 
-            'Error listening to fuel deliveries:', 
-            error 
-          ); 
- 
-          toast.error( 
-            'Failed to listen for fuel deliveries' 
-          ); 
-        } 
-      ); 
- 
- 
-    // -------------------------------------------------------- 
-    // SALES 
-    // -------------------------------------------------------- 
- 
-    const salesQuery = 
-      query( 
-        collection( 
-          db, 
-          'sales' 
-        ), 
-        where( 
-          'status', 
-          '==', 
-          'completed' 
-        ) 
-      ); 
- 
-    const unsubscribeSales = 
-      onSnapshot( 
-        salesQuery, 
-        async snapshot => { 
-          const sales = 
-            snapshot.docs.map( 
-              item => ({ 
-                id: item.id, 
-                ...item.data() 
-              }) 
-            ); 
- 
-          for (const sale of sales) { 
-            if ( 
-              sale.fuelType && 
-              sale.amount && 
-              sale.status === 
-                'completed' 
-            ) { 
-              const saleKey = 
-                `sale-${sale.id}-${sale.fuelType}`; 
- 
-              const alreadyLogged = 
-                activityLogRef.current.some( 
-                  log => 
-                    log.saleId === 
-                      sale.id && 
-                    log.action === 
-                      'remove' 
-                ); 
- 
-              if ( 
-                !processedDeliveriesRef.current.has( 
-                  saleKey 
-                ) && 
-                !alreadyLogged 
-              ) { 
-                processedDeliveriesRef.current.add( 
-                  saleKey 
-                ); 
- 
-                setProcessedDeliveries( 
-                  prev => 
-                    new Set([ 
-                      ...prev, 
-                      saleKey 
-                    ]) 
-                ); 
- 
-                const logEntry: ActivityEntry = 
-                  { 
-                    fuelType: 
-                      sale.fuelType, 
-                    amount: 
-                      sale.amount, 
-                    action: 'remove', 
-                    actionType: 
-                      'Driver Fuel Top-up', 
-                    reason: 
-                      `Sale #${sale.id} - ${ 
-                        sale.driverName || 
-                        'Driver' 
-                      } received ${ 
-                        sale.amount 
-                      }L ${ 
-                        sale.fuelType 
-                      }`, 
-                    timestamp: 
-                      new Date().toISOString(), 
-                    date: 
-                      new Date().toLocaleString(), 
-                    saleId: 
-                      sale.id, 
-                    driverName: 
-                      sale.driverName || 
-                      'Unknown Driver', 
-                    driverId: 
-                      sale.driverId || '', 
-                    customerName: 
-                      sale.customerName || 
-                      'Unknown Customer', 
-                    updatedBy: 
-                      sale.updatedBy ||
-                      sale.adminName ||
-                      'System (Auto)', 
-                    adminName:
-                      sale.adminName ||
-                      sale.updatedBy ||
-                      'System (Auto)' 
-                  }; 
- 
-                await performFuelDeduction( 
-                  sale.fuelType, 
-                  sale.amount, 
-                  logEntry 
-                ); 
-              } 
-            } 
-          } 
-        }, 
-        error => { 
-          console.error( 
-            'Error listening to sales:', 
-            error 
-          ); 
-        } 
-      ); 
- 
- 
-    // -------------------------------------------------------- 
-    // COMPANY STOCK 
-    // -------------------------------------------------------- 
- 
-    const unsubscribeStock = 
-      onSnapshot( 
-        doc( 
-          db, 
-          'company', 
-          'fuelStock' 
-        ), 
-        docSnap => { 
-          if (!docSnap.exists()) { 
-            return; 
-          } 
- 
-          const data = 
-            docSnap.data(); 
- 
-          const stock: FuelStock = { 
-            ...DEFAULT_STOCK, 
-            ...(data.stock || {}) 
-          }; 
- 
-          const oldStock = 
-            previousStockRef.current; 
- 
-          const fuel = 
-            selectedFuelRef.current; 
- 
-          if ( 
-            oldStock[fuel] !== 
-            undefined 
-          ) { 
-            const oldValue = 
-              oldStock[fuel] || 0; 
- 
-            const newValue = 
-              stock[fuel] || 0; 
- 
-            if ( 
-              Math.abs( 
-                newValue - 
-                  oldValue 
-              ) > 0.01 
-            ) { 
-              setAnimate(true); 
- 
-              setTimeout( 
-                () => 
-                  setAnimate(false), 
-                800 
-              ); 
-            } 
-          } 
- 
-          previousStockRef.current = 
-            stock; 
- 
-          setPreviousStock(stock); 
-          setTotalStock(stock); 
- 
-          if ( 
-            data.activityLog 
-          ) { 
-            const logs = 
-              data.activityLog; 
- 
-            activityLogRef.current = 
-              logs; 
- 
-            setActivityLog( 
-              logs 
-            ); 
- 
-            setFilteredActivities( 
-              logs 
-            ); 
-          } 
-        }, 
-        error => { 
-          console.error( 
-            'Error listening to company stock:', 
-            error 
-          ); 
-        } 
-      ); 
- 
- 
-    // -------------------------------------------------------- 
-    // CLEANUP 
-    // -------------------------------------------------------- 
- 
-    listenerUnsubscribeRef.current = 
-      () => { 
-        unsubscribeDeliveries(); 
-        unsubscribeSales(); 
-        unsubscribeStock(); 
-      }; 
- 
- 
-    return () => { 
-      if ( 
-        listenerUnsubscribeRef.current 
-      ) { 
-        listenerUnsubscribeRef.current(); 
-        listenerUnsubscribeRef.current = 
-          null; 
-      } 
-    }; 
-  }, [ 
-    loading, 
-    performFuelDeduction 
-  ]); 
- 
- 
-  // ========================================================== 
-  // FUEL STATUS 
-  // ========================================================== 
- 
-  const getFuelStatus = 
-    useCallback( 
-      (fuelType: FuelType) => { 
-        const amount = 
-          totalStock[fuelType] || 
-          0; 
- 
-        const capacity = 
-          TANK_CAPACITY[fuelType] || 
-          100000; 
- 
-        const percentage = 
-          Math.min( 
-            (amount / capacity) * 
-              100, 
-            100 
-          ); 
- 
-        let status = { 
-          color: '', 
-          label: '', 
-          icon: '' 
-        }; 
- 
-        if ( 
-          percentage >= 100 || 
-          amount >= capacity 
-        ) { 
-          status = { 
-            color: 
-              'text-red-600', 
-            label: 'FULL', 
-            icon: '🔴' 
-          }; 
-        } else if ( 
-          percentage > 80 
-        ) { 
-          status = { 
-            color: 
-              'text-green-600', 
-            label: 'Full', 
-            icon: '🟢' 
-          }; 
-        } else if ( 
-          percentage > 50 
-        ) { 
-          status = { 
-            color: 
-              'text-yellow-600', 
-            label: 'Moderate', 
-            icon: '🟡' 
-          }; 
-        } else if ( 
-          percentage > 20 
-        ) { 
-          status = { 
-            color: 
-              'text-orange-600', 
-            label: 'Low', 
-            icon: '🟠' 
-          }; 
-        } else { 
-          status = { 
-            color: 
-              'text-red-600', 
-            label: 'Critical', 
-            icon: '🔴' 
-          }; 
-        } 
- 
-        return { 
-          percentage, 
-          status, 
-          amount, 
-          capacity 
-        }; 
-      }, 
-      [totalStock] 
-    ); 
- 
- 
-  // ========================================================== 
-  // TODAY'S DELIVERIES 
-  // ========================================================== 
- 
-  const getTodayDeliveries = 
-    useCallback(() => { 
-      const today = 
-        new Date().toDateString(); 
- 
-      const totalByFuel: Record< 
-        string, 
-        number 
-      > = {}; 
- 
-      fuelDeliveries 
-        .filter( 
-          d => 
-            d.createdAt && 
-            new Date( 
-              d.createdAt 
-            ).toDateString() === 
-              today 
-        ) 
-        .forEach(d => { 
-          if (d.fuelType) { 
-            totalByFuel[ 
-              d.fuelType 
-            ] = 
-              (totalByFuel[ 
-                d.fuelType 
-              ] || 0) + 
-              (d.amount || 0); 
-          } 
-        }); 
- 
-      return totalByFuel; 
-    }, [fuelDeliveries]); 
- 
- 
-  // ========================================================== 
-  // TANK RENDERER 
+  // TANK RENDERER - MOVED AFTER getFuelStatus, getTodayDeliveries, importSummary, driverFuelSummary
   // ========================================================== 
  
   const renderFuelTank = 
@@ -1911,34 +1107,22 @@ export default function FuelTanks() {
           fuelType === 
           selectedFuel; 
  
-        const liquidHeight = 
-          Math.max( 
-            5, 
-            percentage 
-          ); 
- 
         const isFull = 
           amount >= 
           capacity; 
  
-        const colorMap: Record< 
-          string, 
-          string 
-        > = { 
-          Petrol: 
-            'from-red-500 via-orange-500 to-yellow-400', 
-          Diesel: 
-            'from-green-700 via-green-600 to-green-400', 
-          Kerosene: 
-            'from-blue-600 via-indigo-500 to-blue-400', 
-          'V-Power': 
-            'from-purple-700 via-purple-600 to-purple-400' 
-        }; 
+        const todayDeliveries = 
+          getTodayDeliveries(); 
  
-        const gradientColor = 
-          colorMap[fuelType] || 
-          'from-blue-500 to-blue-300'; 
+        const deliveredToday = 
+          todayDeliveries[ 
+            fuelType 
+          ] || 0; 
  
+        const fuelImport = 
+          importSummary[ 
+            fuelType 
+          ]; 
  
         // Live tank-level identification colors. Only the tank visualization
         // uses these colors; all existing fuel/accounting logic remains intact.
@@ -1974,18 +1158,6 @@ export default function FuelTanks() {
                 : percentage <= 50
                   ? 'LOW'
                   : 'GOOD LEVEL';
-        const todayDeliveries = 
-          getTodayDeliveries(); 
- 
-        const deliveredToday = 
-          todayDeliveries[ 
-            fuelType 
-          ] || 0; 
- 
-        const fuelImport = 
-          importSummary[ 
-            fuelType 
-          ]; 
  
         return ( 
           <div 
@@ -2458,6 +1630,609 @@ export default function FuelTanks() {
  
  
   // ========================================================== 
+  // INITIAL DATA 
+  // ========================================================== 
+ 
+  useEffect(() => {
+    const loadInitialData = async () => {
+      setLoading(true);
+
+      // Load cached data immediately
+      const cachedStock = loadFromLocalStorage('cachedFuelTankStock');
+      const cachedLogs = loadFromLocalStorage('cachedFuelTankLogs');
+      const cachedTimestamp = loadFromLocalStorage('cachedFuelTankTimestamp');
+      
+      if (cachedStock && cachedLogs) {
+        setTotalStock(cachedStock);
+        setActivityLog(cachedLogs);
+        setFilteredActivities(cachedLogs);
+        
+        // Separate imports and driver fuel
+        const imports = cachedLogs.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+        const driverFuel = cachedLogs.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+        
+        setImportActivities(imports);
+        setDriverFuelActivities(driverFuel);
+        setDataSource('cached');
+        
+        if (cachedTimestamp) {
+          setLastUpdated(new Date(cachedTimestamp).toLocaleString());
+        }
+        
+        setLoading(false);
+      }
+
+      try {
+        // Fetch fresh data from Firestore
+        if (isOnline) {
+          const docRef = doc(db, 'company', 'fuelStock');
+          const docSnap = await getDoc(docRef);
+
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+
+            const logs: ActivityEntry[] = data.activityLog || [];
+            const stock: FuelStock = {
+              ...DEFAULT_STOCK,
+              ...(data.stock || {})
+            };
+
+            setActivityLog(logs);
+            setFuelDeliveries(data.fuelDeliveries || []);
+            setFilteredActivities(logs);
+
+            // Separate imports and driver fuel
+            const imports = logs.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+            const driverFuel = logs.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+            
+            setImportActivities(imports);
+            setDriverFuelActivities(driverFuel);
+
+            setTotalStock(stock);
+            setPreviousStock(stock);
+            setDataSource('live');
+
+            // Save to localStorage
+            saveToLocalStorage('cachedFuelTankStock', stock);
+            saveToLocalStorage('cachedFuelTankLogs', logs);
+            saveToLocalStorage('cachedFuelTankTimestamp', Date.now());
+            setLastUpdated(new Date().toLocaleString());
+
+            activityLogRef.current = logs;
+            previousStockRef.current = stock;
+          } else {
+            await setDoc(docRef, {
+              stock: DEFAULT_STOCK,
+              activityLog: [],
+              lastUpdated: new Date().toISOString()
+            });
+
+            setTotalStock(DEFAULT_STOCK);
+            setPreviousStock(DEFAULT_STOCK);
+            setActivityLog([]);
+            setFilteredActivities([]);
+            setImportActivities([]);
+            setDriverFuelActivities([]);
+          }
+        } else {
+          // Offline - use cached data only
+          if (!cachedStock) {
+            toast.error('You are offline - showing cached data');
+          }
+        }
+      } catch (error) {
+        console.error('Error loading data:', error);
+        
+        // Fallback to cached data
+        const cachedStock = loadFromLocalStorage('cachedFuelTankStock');
+        const cachedLogs = loadFromLocalStorage('cachedFuelTankLogs');
+        
+        if (cachedStock && cachedLogs) {
+          setTotalStock(cachedStock);
+          setActivityLog(cachedLogs);
+          setFilteredActivities(cachedLogs);
+          
+          const imports = cachedLogs.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+          const driverFuel = cachedLogs.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+          
+          setImportActivities(imports);
+          setDriverFuelActivities(driverFuel);
+          setDataSource('cached');
+          toast.error('Showing cached fuel data');
+        } else {
+          toast.error('Failed to load fuel data');
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadInitialData();
+  }, [isOnline]);
+
+
+  // ========================================================== 
+  // DATE FILTER 
+  // ========================================================== 
+ 
+  const filterActivitiesByDate = 
+    useCallback(() => { 
+      setIsFiltering(true); 
+ 
+      try { 
+        let filtered = [...activityLog]; 
+ 
+        if (dateFrom) { 
+          const fromDate = 
+            new Date(dateFrom); 
+ 
+          fromDate.setHours( 
+            0, 
+            0, 
+            0, 
+            0 
+          ); 
+ 
+          filtered = filtered.filter( 
+            entry => 
+              entry.timestamp && 
+              new Date(entry.timestamp) >= 
+                fromDate 
+          ); 
+        } 
+ 
+        if (dateTo) { 
+          const toDate = 
+            new Date(dateTo); 
+ 
+          toDate.setHours( 
+            23, 
+            59, 
+            59, 
+            999 
+          ); 
+ 
+          filtered = filtered.filter( 
+            entry => 
+              entry.timestamp && 
+              new Date(entry.timestamp) <= 
+                toDate 
+          ); 
+        } 
+ 
+        setFilteredActivities(filtered); 
+ 
+        // Separate filtered activities
+        const imports = filtered.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+        const driverFuel = filtered.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+        
+        setImportActivities(imports);
+        setDriverFuelActivities(driverFuel);
+ 
+        if (filtered.length === 0) { 
+          toast('No activities found'); 
+        } else { 
+          toast.success( 
+            `Found ${filtered.length} activities` 
+          ); 
+        } 
+      } catch (error) { 
+        console.error( 
+          'Error filtering activities:', 
+          error 
+        ); 
+ 
+        toast.error( 
+          'Failed to filter activities' 
+        ); 
+      } finally { 
+        setIsFiltering(false); 
+      } 
+    }, [activityLog, dateFrom, dateTo]); 
+ 
+ 
+  const resetDateFilter = 
+    useCallback(() => { 
+      setDateFrom(''); 
+      setDateTo(''); 
+      setFilteredActivities(activityLog); 
+      
+      // Reset separation
+      const imports = activityLog.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+      const driverFuel = activityLog.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+      
+      setImportActivities(imports);
+      setDriverFuelActivities(driverFuel);
+      
+      toast('Date filter cleared'); 
+    }, [activityLog]); 
+ 
+ 
+  // ========================================================== 
+  // UPDATE SEPARATED LISTS WHEN ACTIVITY LOG CHANGES 
+  // ========================================================== 
+ 
+  useEffect(() => { 
+    const imports = activityLog.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+    const driverFuel = activityLog.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+    
+    setImportActivities(imports);
+    setDriverFuelActivities(driverFuel);
+  }, [activityLog]); 
+ 
+ 
+  // ========================================================== 
+  // FUEL DEDUCTION (Driver Fuel Top-up) 
+  // ========================================================== 
+ 
+  const performFuelDeduction = 
+    useCallback( 
+      async ( 
+        fuelType: FuelType | string, 
+        amount: number, 
+        logEntry: ActivityEntry 
+      ) => { 
+        const transactionId = 
+          logEntry.deliveryId || 
+          logEntry.saleId || 
+          `${fuelType}-${amount}`; 
+ 
+        const dedupKey = 
+          `remove-${fuelType}-${amount}-${transactionId}`; 
+ 
+        if ( 
+          processingQueueRef.current.has( 
+            dedupKey 
+          ) 
+        ) { 
+          return; 
+        } 
+ 
+        processingQueueRef.current.add( 
+          dedupKey 
+        ); 
+ 
+        try { 
+          if ( 
+            !fuelType || 
+            !amount || 
+            amount <= 0 
+          ) { 
+            return; 
+          } 
+ 
+          const result = 
+            await validateAndUpdateFuelStock( 
+              fuelType, 
+              amount, 
+              'remove', 
+              logEntry.reason || 
+                `Fuel delivery of ${amount}L ${fuelType}`, 
+              logEntry.updatedBy || 'System (Auto)' ,
+              0,
+              0,
+              '',
+              false
+            ); 
+ 
+          if (result?.success) { 
+            setTotalStock(prev => ({ 
+              ...prev, 
+              [fuelType as FuelType]: 
+                result.newAmount 
+            })); 
+ 
+            setPreviousStock(prev => ({ 
+              ...prev, 
+              [fuelType as FuelType]: 
+                result.previousAmount 
+            })); 
+ 
+            setAnimate(true); 
+ 
+            setTimeout( 
+              () => setAnimate(false), 
+              800 
+            ); 
+ 
+            const docRef = 
+              doc( 
+                db, 
+                'company', 
+                'fuelStock' 
+              ); 
+ 
+            const docSnap = 
+              await getDoc(docRef); 
+ 
+            if (docSnap.exists()) { 
+              const data = 
+                docSnap.data(); 
+ 
+              const logs = 
+                data.activityLog || []; 
+ 
+              setActivityLog(logs); 
+              setFilteredActivities( 
+                logs 
+              ); 
+ 
+              activityLogRef.current = 
+                logs; 
+            } 
+ 
+            toast.success( 
+              `${amount}L ${fuelType} given to driver - Remaining: ${result.newAmount.toFixed( 
+                1 
+              )}L`, 
+              { 
+                duration: 4000, 
+                icon: '🚛' 
+              } 
+            ); 
+          } 
+        } catch (error: any) { 
+          console.error( 
+            'Error performing fuel deduction:', 
+            error 
+          ); 
+ 
+          toast.error( 
+            `${error?.message || 'Fuel deduction failed'}` 
+          ); 
+        } finally { 
+          setTimeout(() => { 
+            processingQueueRef.current.delete( 
+              dedupKey 
+            ); 
+          }, 5000); 
+        } 
+      }, 
+      [] 
+    ); 
+ 
+ 
+  // ========================================================== 
+  // FUEL ADDITION (Import) 
+  // ========================================================== 
+ 
+  const performFuelAddition = 
+    useCallback( 
+      async ( 
+        fuelType: FuelType | string, 
+        amount: number, 
+        logEntry: ActivityEntry 
+      ) => { 
+        const dedupKey = 
+          `add-${fuelType}-${amount}-${logEntry.importReference || Date.now()}`; 
+ 
+        if ( 
+          processingQueueRef.current.has( 
+            dedupKey 
+          ) 
+        ) { 
+          return; 
+        } 
+ 
+        processingQueueRef.current.add( 
+          dedupKey 
+        ); 
+ 
+        try { 
+          if ( 
+            !fuelType || 
+            !amount || 
+            amount <= 0 
+          ) { 
+            return; 
+          } 
+ 
+          const pricePerLiter = 
+            getImportPricePerLiter( 
+              logEntry 
+            ); 
+ 
+          const totalImportCost = 
+            getImportTotalCost( 
+              logEntry 
+            ); 
+ 
+          const result = 
+            await validateAndUpdateFuelStock( 
+              fuelType, 
+              amount, 
+              'add', 
+              logEntry.reason || 
+                `Imported ${amount}L ${fuelType}`, 
+              logEntry.updatedBy || 
+                'Admin', 
+              pricePerLiter, 
+              totalImportCost, 
+              logEntry.importReference || 
+                '' ,
+              false
+            ); 
+ 
+          if (result?.success) { 
+            setTotalStock(prev => ({ 
+              ...prev, 
+              [fuelType as FuelType]: 
+                result.newAmount 
+            })); 
+ 
+            setPreviousStock(prev => ({ 
+              ...prev, 
+              [fuelType as FuelType]: 
+                result.previousAmount 
+            })); 
+ 
+            setAnimate(true); 
+ 
+            setTimeout( 
+              () => setAnimate(false), 
+              800 
+            ); 
+ 
+            const docRef = 
+              doc( 
+                db, 
+                'company', 
+                'fuelStock' 
+              ); 
+ 
+            const docSnap = 
+              await getDoc(docRef); 
+ 
+            if (docSnap.exists()) { 
+              const data = 
+                docSnap.data(); 
+ 
+              const logs = 
+                data.activityLog || []; 
+ 
+              setActivityLog(logs); 
+              setFilteredActivities( 
+                logs 
+              ); 
+ 
+              activityLogRef.current = 
+                logs; 
+            } 
+ 
+            const priceMessage = 
+              pricePerLiter > 0 
+                ? ` @ KSh ${pricePerLiter.toFixed( 
+                    2 
+                  )}/L` 
+                : ''; 
+ 
+            toast.success( 
+              `${amount}L ${fuelType} imported${priceMessage} - New total: ${result.newAmount.toFixed( 
+                1 
+              )}L`, 
+              { 
+                duration: 4000, 
+                icon: '📦' 
+              } 
+            ); 
+          } 
+        } catch (error: any) { 
+          console.error( 
+            'Error performing fuel addition:', 
+            error 
+          ); 
+ 
+          toast.error( 
+            `${error?.message || 'Fuel addition failed'}` 
+          ); 
+        } finally { 
+          setTimeout(() => { 
+            processingQueueRef.current.delete( 
+              dedupKey 
+            ); 
+          }, 5000); 
+        } 
+      }, 
+      [] 
+    ); 
+ 
+ 
+  // ========================================================== 
+  // MANUAL REFRESH FUNCTION
+  // ==========================================================
+
+  const refreshData = useCallback(async () => {
+    setRefreshing(true);
+
+    try {
+      // Load cached data immediately
+      const cachedStock = loadFromLocalStorage('cachedFuelTankStock');
+      const cachedLogs = loadFromLocalStorage('cachedFuelTankLogs');
+      
+      if (cachedStock && cachedLogs) {
+        setTotalStock(cachedStock);
+        setActivityLog(cachedLogs);
+        setFilteredActivities(cachedLogs);
+        
+        const imports = cachedLogs.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+        const driverFuel = cachedLogs.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+        
+        setImportActivities(imports);
+        setDriverFuelActivities(driverFuel);
+        setDataSource('cached');
+      }
+
+      if (isOnline) {
+        const docRef = doc(db, 'company', 'fuelStock');
+        const docSnap = await getDoc(docRef);
+
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+
+          const logs: ActivityEntry[] = data.activityLog || [];
+          const stock: FuelStock = {
+            ...DEFAULT_STOCK,
+            ...(data.stock || {})
+          };
+
+          setActivityLog(logs);
+          setFuelDeliveries(data.fuelDeliveries || []);
+          setFilteredActivities(logs);
+
+          const imports = logs.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+          const driverFuel = logs.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+          
+          setImportActivities(imports);
+          setDriverFuelActivities(driverFuel);
+
+          setTotalStock(stock);
+          setPreviousStock(stock);
+          setDataSource('live');
+
+          saveToLocalStorage('cachedFuelTankStock', stock);
+          saveToLocalStorage('cachedFuelTankLogs', logs);
+          saveToLocalStorage('cachedFuelTankTimestamp', Date.now());
+          setLastUpdated(new Date().toLocaleString());
+
+          activityLogRef.current = logs;
+          previousStockRef.current = stock;
+
+          toast.success(`✅ Data refreshed! ${logs.length} activities loaded`);
+        } else {
+          toast.error('No fuel stock data found');
+        }
+      } else {
+        toast.error('You are offline - showing cached data');
+      }
+    } catch (error) {
+      console.error('Error refreshing data:', error);
+      
+      // Fallback to cached data
+      const cachedStock = loadFromLocalStorage('cachedFuelTankStock');
+      const cachedLogs = loadFromLocalStorage('cachedFuelTankLogs');
+      
+      if (cachedStock && cachedLogs) {
+        setTotalStock(cachedStock);
+        setActivityLog(cachedLogs);
+        setFilteredActivities(cachedLogs);
+        
+        const imports = cachedLogs.filter((entry: ActivityEntry) => isFuelImportEntry(entry) && !isDriverFuelEntry(entry));
+        const driverFuel = cachedLogs.filter((entry: ActivityEntry) => isDriverFuelEntry(entry) || entry.action === 'remove');
+        
+        setImportActivities(imports);
+        setDriverFuelActivities(driverFuel);
+        setDataSource('cached');
+        toast.error('Showing cached data');
+      } else {
+        toast.error('Failed to refresh data');
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, [isOnline]);
+
+
+  // ========================================================== 
   // LOADING 
   // ========================================================== 
  
@@ -2571,31 +2346,82 @@ export default function FuelTanks() {
             </h1> 
  
             <p 
-              className={`text-base mt-1 ${ 
+              className={`text-base mt-1 flex items-center gap-3 ${ 
                 userBackground === 
                 'dark' 
                   ? 'text-gray-400' 
                   : 'text-gray-500' 
               }`} 
             > 
-              Real-time fuel stock levels with AI tank visualization 
-            </p> 
+              Fuel stock levels with AI tank visualization
+              
+              {/* Online/Offline Status Badge */}
+              {!isOnline && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+                  Offline
+                </span>
+              )}
+              {isOnline && dataSource === 'cached' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-yellow-500 rounded-full"></span>
+                  Cached
+                </span>
+              )}
+              {isOnline && dataSource === 'live' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-green-100 text-green-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                  Live
+                </span>
+              )}
+            </p>
+            {lastUpdated && (
+              <p className={`text-sm mt-1 ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
+                Last updated: {lastUpdated}
+                {!isOnline && <span className="ml-2 text-yellow-500">⚠️ Offline mode</span>}
+              </p>
+            )} 
           </div> 
  
-          <Link 
-            href="/fuel" 
-            className={`text-base ${ 
-              userBackground === 
-              'dark' 
-                ? 'text-gray-400 hover:text-gray-200' 
-                : 'text-gray-500 hover:text-gray-700' 
-            } flex items-center space-x-1`} 
-          > 
-            <span>←</span> 
-            <span> 
-              Back to Fuel 
-            </span> 
-          </Link> 
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Refresh Button */}
+            <button
+              onClick={refreshData}
+              disabled={refreshing}
+              className={`px-4 py-2 text-base font-medium rounded-lg transition flex items-center gap-1 ${
+                refreshing
+                  ? 'bg-gray-400 cursor-not-allowed'
+                  : isOnline
+                  ? 'bg-blue-500 text-white hover:bg-blue-600'
+                  : 'bg-yellow-500 text-white hover:bg-yellow-600'
+              }`}
+            >
+              {refreshing ? (
+                <>
+                  <span className="animate-spin">⟳</span> Updating...
+                </>
+              ) : (
+                <>
+                  ⟳ {isOnline ? 'Refresh' : 'Reload Cache'}
+                </>
+              )}
+            </button>
+
+            <Link 
+              href="/fuel" 
+              className={`text-base ${ 
+                userBackground === 
+                'dark' 
+                  ? 'text-gray-400 hover:text-gray-200' 
+                  : 'text-gray-500 hover:text-gray-700' 
+              } flex items-center space-x-1`} 
+            > 
+              <span>←</span> 
+              <span> 
+                Back to Fuel 
+              </span> 
+            </Link> 
+          </div> 
         </div> 
  
  

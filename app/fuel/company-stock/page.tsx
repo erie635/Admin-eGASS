@@ -1,13 +1,14 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect } from 'react';
 import { db, auth } from '../../../lib/firebase';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { getDoc } from 'firebase/firestore';
+import { doc, getDoc, enableIndexedDbPersistence } from 'firebase/firestore';
 import Link from 'next/link';
+import toast from 'react-hot-toast';
 
 export default function CompanyFuelStock() {
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [fuelStock, setFuelStock] = useState({
     Petrol: 0,
     Diesel: 0,
@@ -17,6 +18,83 @@ export default function CompanyFuelStock() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [totalCapacity, setTotalCapacity] = useState(400000); // 100,000 per tank
   const [userBackground, setUserBackground] = useState('white');
+
+  // Offline state
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [dataSource, setDataSource] = useState('cached');
+  const [isFirestoreReady, setIsFirestoreReady] = useState(false);
+
+  // ============================================================
+  // ENABLE FIRESTORE OFFLINE PERSISTENCE
+  // ============================================================
+
+  useEffect(() => {
+    const enablePersistence = async () => {
+      try {
+        await enableIndexedDbPersistence(db);
+        console.log('Firestore persistence enabled for Company Fuel Stock');
+        setIsFirestoreReady(true);
+      } catch (err) {
+        if (err.code === 'failed-precondition') {
+          console.warn('Persistence failed: Multiple tabs open');
+          setIsFirestoreReady(true);
+        } else if (err.code === 'unimplemented') {
+          console.warn('Persistence not supported by browser');
+          setIsFirestoreReady(true);
+        } else {
+          console.error('Persistence error:', err);
+          setIsFirestoreReady(true);
+        }
+      }
+    };
+    enablePersistence();
+  }, []);
+
+  // ============================================================
+  // NETWORK STATUS DETECTION
+  // ============================================================
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      toast.success('Back online - you can refresh to get latest data');
+    };
+    
+    const handleOffline = () => {
+      setIsOnline(false);
+      (toast as any).warning('You are offline - showing cached data');
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // ============================================================
+  // HELPER FUNCTIONS FOR LOCAL STORAGE
+  // ============================================================
+
+  const saveToLocalStorage = (key: string, data: any) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch (e) {
+      console.error('Error saving to localStorage:', e);
+    }
+  };
+
+  const loadFromLocalStorage = (key: string) => {
+    try {
+      const data = localStorage.getItem(key);
+      return data ? JSON.parse(data) : null;
+    } catch (e) {
+      console.error('Error loading from localStorage:', e);
+      return null;
+    }
+  };
 
   // Fetch user background
   useEffect(() => {
@@ -40,25 +118,102 @@ export default function CompanyFuelStock() {
     fetchUserBackground();
   }, []);
 
-  // Listen to main tank stock from company/fuelStock
-  useEffect(() => {
-    const unsubscribe = onSnapshot(doc(db, 'company', 'fuelStock'), (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        const stock = data.stock || { Petrol: 0, Diesel: 0, Kerosene: 0, 'V-Power': 0 };
-        setFuelStock(stock);
-        setLastUpdated(data.lastUpdated || new Date().toISOString());
-        setLoading(false);
+  // ============================================================
+  // FETCH FUEL STOCK MANUALLY (NOT REAL-TIME)
+  // ============================================================
+
+  const fetchFuelStock = async (showLoading = true) => {
+    if (showLoading) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
+
+    try {
+      // Load cached data immediately
+      const cachedStock = loadFromLocalStorage('cachedFuelStockMainTank');
+      const cachedTimestamp = loadFromLocalStorage('cachedFuelStockMainTankTimestamp');
+
+      if (cachedStock) {
+        setFuelStock(cachedStock);
+        setDataSource('cached');
+        
+        if (cachedTimestamp) {
+          setLastUpdated(cachedTimestamp);
+        }
+
+        if (showLoading) {
+          setLoading(false);
+        } else {
+          setRefreshing(false);
+        }
+      }
+
+      // Try to fetch fresh data from Firestore
+      if (isOnline && isFirestoreReady) {
+        const docRef = doc(db, 'company', 'fuelStock');
+        const docSnap = await getDoc(docRef);
+
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          const stock = data.stock || { Petrol: 0, Diesel: 0, Kerosene: 0, 'V-Power': 0 };
+          const updated = data.lastUpdated || new Date().toISOString();
+          
+          setFuelStock(stock);
+          setLastUpdated(updated);
+          setDataSource('live');
+          setLoading(false);
+
+          // Save to localStorage
+          saveToLocalStorage('cachedFuelStockMainTank', stock);
+          saveToLocalStorage('cachedFuelStockMainTankTimestamp', updated);
+
+          if (!showLoading) {
+            toast.success(`âœ… Data refreshed! Fuel stock updated`);
+          }
+        } else {
+          if (!showLoading) {
+            (toast as any).warning('No fuel stock data found');
+          }
+          setLoading(false);
+        }
       } else {
+        // Offline - use cached data only
+        if (!showLoading) {
+          (toast as any).warning('You are offline - showing cached data');
+        }
         setLoading(false);
       }
-    }, (error) => {
-      console.error('Error listening to fuel stock:', error);
+    } catch (error) {
+      console.error('Error fetching fuel stock:', error);
+      
+      // Fallback to cached data
+      const cachedStock = loadFromLocalStorage('cachedFuelStockMainTank');
+      if (cachedStock) {
+        setFuelStock(cachedStock);
+        setDataSource('cached');
+        (toast as any).warning('Showing cached data');
+      } else {
+        toast.error('Failed to load fuel stock data');
+      }
       setLoading(false);
-    });
+    } finally {
+      if (showLoading) {
+        setLoading(false);
+      } else {
+        setRefreshing(false);
+      }
+    }
+  };
 
-    return () => unsubscribe();
-  }, []);
+  // ============================================================
+  // INITIAL LOAD
+  // ============================================================
+
+  useEffect(() => {
+    if (!isFirestoreReady) return;
+    fetchFuelStock(true);
+  }, [isFirestoreReady]);
 
   // Get background class based on user preference
   const getBackgroundClass = () => {
@@ -125,88 +280,115 @@ export default function CompanyFuelStock() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className={`text-3xl font-bold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}> Main Tank Stock</h1>
-            <p className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
-              Real-time fuel stock levels from main tanks
+            <p className={`text-base flex items-center gap-3 ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
+              Fuel stock levels from main tanks
+
+              {/* Online/Offline Status Badge */}
+              {!isOnline && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+                  Offline
+                </span>
+              )}
+              {isOnline && dataSource === 'cached' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-yellow-500 rounded-full"></span>
+                  Cached
+                </span>
+              )}
+              {isOnline && dataSource === 'live' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-green-100 text-green-700 rounded-full text-xs font-medium">
+                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                  Live
+                </span>
+              )}
             </p>
           </div>
-          <Link href="/fuel" className={`text-base ${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'} flex items-center space-x-1`}>
-            <span>←</span>
-            <span>Back to Fuel</span>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {/* Refresh Button */}
+            <button
+              onClick={() => fetchFuelStock(false)}
+              disabled={refreshing}
+              className={`px-4 py-2 text-base font-medium rounded-lg transition flex items-center gap-1 ${
+                refreshing
+                  ? 'bg-gray-400 cursor-not-allowed'
+                  : isOnline
+                  ? 'bg-blue-500 text-white hover:bg-blue-600'
+                  : 'bg-yellow-500 text-white hover:bg-yellow-600'
+              }`}
+            >
+              {refreshing ? (
+                <>
+                  <span className="animate-spin">âŸ³</span> Updating...
+                </>
+              ) : (
+                <>
+                  âŸ³ {isOnline ? 'Refresh' : 'Reload Cache'}
+                </>
+              )}
+            </button>
+            <Link href="/fuel" className={`text-base ${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'} flex items-center space-x-1`}>
+              <span>â†</span>
+              <span>Back to Fuel</span>
+            </Link>
+          </div>
         </div>
 
-       {/* Overall Stock Status */}
-<div className={`rounded-xl shadow-lg p-6 border ${userBackground === 'dark' ? 'bg-blue-800' : 'bg-gradient-to-br from-blue-800 to-cyan-900 border-blue-200'} hover:shadow-xl transition-all duration-300 w-full`}>
-  {/* CHANGE 1: Added gradient backgrounds (to-br from-blue to-cyan) for depth, hover shadow, and transition */}
-  
-  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-    <div>
-      <h2 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-red-600'}`}> Total Fuel Stock</h2>
-      <p className={`text-base ${userBackground === 'dark' ? 'text-gray-900' : 'text-gray-900'}`}>Total Capacity: {totalCapacity.toLocaleString()} Liters</p>
-      {/* CHANGE 2: Dark mode text color from 'text-gray-400' to 'text-gray-300' for better contrast */}
-    </div>
-    <div className="flex flex-wrap items-center space-x-4">
-      <span className={`text-4xl font-bold ${userBackground === 'dark' ? 'text-blue-300' : 'text-blue-400'}`}>
-        {/* CHANGE 3: Text size from 'text-2xl' to 'text-3xl' for better visibility */}
-        {/* CHANGE 4: Dark mode text color from 'text-blue-400' to 'text-blue-300' for better contrast */}
-        {total.toFixed(1)}L
-      </span>
-      <span className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-red-600'}`}>
-        / {totalCapacity.toLocaleString()}L
-      </span>
-      <span className={`px-4 py-1.5 rounded-full text-base font-semibold ${
-        /* CHANGE 5: Padding increased from 'px-3 py-1' to 'px-4 py-1.5' for better touch target */
-        /* CHANGE 6: Font weight from 'font-medium' to 'font-semibold' for better readability */
-        overallPercentage >= 100 ? 'bg-red-500 text-white' :
-        overallPercentage >= 80 ? 'bg-green-500 text-white' :
-        overallPercentage >= 50 ? 'bg-yellow-500 text-white' :
-        overallPercentage >= 20 ? 'bg-orange-500 text-white' :
-        'bg-red-500 text-white'
-        /* CHANGE 7: All badges now have white text on solid colors for better contrast */
-        /* Previously: bg-red-100 text-red-700 (low contrast) */
-      }`}>
-        {overallPercentage >= 100 ? '🔴 FULL' : `${overallPercentage.toFixed(1)}%`}
-      </span>
-    </div>
-  </div>
-  
-  <div className="mt-4">
-    <div className={`w-full rounded-full h-5 overflow-hidden ${userBackground === 'dark' ? 'bg-gray-700/50' : 'bg-gray-100'}`}>
-      {/* CHANGE 8: Progress bar background from 'bg-gray-700' to 'bg-gray-700/50' for transparency in dark mode */}
-      {/* CHANGE 9: Light mode background from 'bg-white' to 'bg-gray-100' for better visibility */}
-      
-      <div 
-        className={`h-full transition-all duration-1000 ${
-          overallPercentage >= 100 ? 'bg-gradient-to-r from-red-500 to-red-600' :
-          overallPercentage >= 80 ? 'bg-gradient-to-r from-emerald-500 to-green-500' :
-          overallPercentage >= 50 ? 'bg-gradient-to-r from-yellow-400 to-yellow-500' :
-          overallPercentage >= 20 ? 'bg-gradient-to-r from-orange-400 to-orange-500' :
-          'bg-gradient-to-r from-red-500 to-red-600'
-          /* CHANGE 10: Added gradients to progress bar for visual appeal */
-          /* CHANGE 11: Changed 'bg-green-500' to 'bg-gradient-to-r from-emerald-500 to-green-500' */
-          /* CHANGE 12: Changed 'bg-yellow-500' to 'bg-gradient-to-r from-yellow-400 to-yellow-500' */
-          /* CHANGE 13: Changed 'bg-orange-500' to 'bg-gradient-to-r from-orange-400 to-orange-500' */
-        }`}
-        style={{ width: `${Math.min(overallPercentage, 100)}%` }}
-      />
-    </div>
-  </div>
-  
-  {lastUpdated && (
-    <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-800'} mt-3`}>
-      {/* CHANGE 14: Margin top from 'mt-2' to 'mt-3' for better spacing */}
-      {/* CHANGE 15: Added clock emoji for visual cue */}
-      🕐 Last updated: {new Date(lastUpdated).toLocaleString()}
-    </p>
-  )}
-</div>
+        {/* Overall Stock Status */}
+        <div className={`rounded-xl shadow-lg p-6 border ${userBackground === 'dark' ? 'bg-blue-800' : 'bg-gradient-to-br from-blue-800 to-cyan-900 border-blue-200'} hover:shadow-xl transition-all duration-300 w-full`}>
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+              <h2 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-red-600'}`}> Total Fuel Stock</h2>
+              <p className={`text-base ${userBackground === 'dark' ? 'text-gray-900' : 'text-gray-900'}`}>Total Capacity: {totalCapacity.toLocaleString()} Liters</p>
+            </div>
+            <div className="flex flex-wrap items-center space-x-4">
+              <span className={`text-4xl font-bold ${userBackground === 'dark' ? 'text-blue-300' : 'text-blue-400'}`}>
+                {total.toFixed(1)}L
+              </span>
+              <span className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-red-600'}`}>
+                / {totalCapacity.toLocaleString()}L
+              </span>
+              <span className={`px-4 py-1.5 rounded-full text-base font-semibold ${
+                overallPercentage >= 100 ? 'bg-red-500 text-white' :
+                overallPercentage >= 80 ? 'bg-green-500 text-white' :
+                overallPercentage >= 50 ? 'bg-yellow-500 text-white' :
+                overallPercentage >= 20 ? 'bg-orange-500 text-white' :
+                'bg-red-500 text-white'
+              }`}>
+                {overallPercentage >= 100 ? 'ðŸ”´ FULL' : `${overallPercentage.toFixed(1)}%`}
+              </span>
+            </div>
+          </div>
+          
+          <div className="mt-4">
+            <div className={`w-full rounded-full h-5 overflow-hidden ${userBackground === 'dark' ? 'bg-gray-700/50' : 'bg-gray-100'}`}>
+              <div 
+                className={`h-full transition-all duration-1000 ${
+                  overallPercentage >= 100 ? 'bg-gradient-to-r from-red-500 to-red-600' :
+                  overallPercentage >= 80 ? 'bg-gradient-to-r from-emerald-500 to-green-500' :
+                  overallPercentage >= 50 ? 'bg-gradient-to-r from-yellow-400 to-yellow-500' :
+                  overallPercentage >= 20 ? 'bg-gradient-to-r from-orange-400 to-orange-500' :
+                  'bg-gradient-to-r from-red-500 to-red-600'
+                }`}
+                style={{ width: `${Math.min(overallPercentage, 100)}%` }}
+              />
+            </div>
+          </div>
+          
+          {lastUpdated && (
+            <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-800'} mt-3`}>
+              ðŸ• Last updated: {new Date(lastUpdated).toLocaleString()}
+              {!isOnline && <span className="ml-2 text-yellow-500">âš ï¸ Offline mode</span>}
+            </p>
+          )}
+        </div>
 
         {/* Fuel Stock Table - View Only */}
         <div className={`rounded-xl shadow-sm border ${userBackground === 'dark' ? 'border-gray-700' : 'border-gray-100'} ${getCardClass()} w-full`}>
           <div className={`p-4 border-b ${userBackground === 'dark' ? 'border-gray-700 bg-gray-800/50' : 'border-gray-200 bg-gray-50'} flex flex-wrap items-center justify-between gap-4`}>
             <div className="flex flex-wrap items-center justify-between gap-4 w-full">
               <h2 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}> Current Main Tank Levels</h2>
-              <span className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-400'}`}>🔒 View Only - Managed via Imports</span>
+              <span className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-400'}`}>ðŸ”’ View Only - Managed via Imports</span>
             </div>
           </div>
 
@@ -238,7 +420,7 @@ export default function CompanyFuelStock() {
                           </span>
                           {isFull && (
                             <span className="px-3 py-1 text-sm rounded-full bg-red-100 text-red-600 font-bold animate-pulse">
-                              🚫 FULL
+                              ðŸš« FULL
                             </span>
                           )}
                         </div>
@@ -283,11 +465,11 @@ export default function CompanyFuelStock() {
         <div className={`p-4 rounded-lg border ${userBackground === 'dark' ? 'bg-cyan-500/30 border-cyan-700 text-cyan-200' : 'bg-cyan-700 border-cyan-200 text-cyan-700'} w-full`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center space-x-4">
-              <span className={`text-base font-medium ${userBackground === 'dark' ? 'text-gray-100' : 'text-gray-200'}`}>ℹ️ Information:</span>
+              <span className={`text-base font-medium ${userBackground === 'dark' ? 'text-gray-100' : 'text-gray-200'}`}>â„¹ï¸ Information:</span>
               <span className={`text-base ${userBackground === 'dark' ? 'text-cyan-300' : 'text-cyan-300'}`}>Fuel levels are automatically managed through imports</span>
             </div>
             <div className={`text-base ${userBackground === 'dark' ? 'text-cyan-300' : 'text-cyan-300'}`}>
-              💡 Fuel is added only via the Import Fuel page
+              ðŸ’¡ Fuel is added only via the Import Fuel page
             </div>
           </div>
         </div>

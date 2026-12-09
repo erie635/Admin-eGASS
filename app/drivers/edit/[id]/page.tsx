@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useRouter, useParams } from 'next/navigation';
@@ -10,7 +10,7 @@ import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebas
 import { createUserWithEmailAndPassword, updatePassword, signInWithEmailAndPassword, getAuth, updateProfile, deleteUser, sendPasswordResetEmail } from 'firebase/auth';
 import toast from 'react-hot-toast';
 
-// âœ… Star Rating Component - Enhanced for better visibility with accessibility
+//  Star Rating Component - Enhanced for better visibility with accessibility
 const StarRating = ({ rating, size = 'sm', showLabel = true, userBackground = 'white' }: { rating: number; size?: 'sm' | 'md' | 'lg'; showLabel?: boolean; userBackground?: string }) => {
   // Ensure rating is a valid number between 0 and 5
   const validRating = Math.max(0, Math.min(5, rating || 0));
@@ -183,7 +183,7 @@ export default function EditDriver() {
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const emailCheckCache = useRef<Map<string, boolean>>(new Map());
   
-  // âœ… IMPROVED: Toast debounce refs
+  //  IMPROVED: Toast debounce refs
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const toastQueueRef = useRef<string[]>([]);
   const isToastShowingRef = useRef(false);
@@ -192,7 +192,7 @@ export default function EditDriver() {
   const fuelToastQueueRef = useRef<string[]>([]);
   const isFuelToastShowingRef = useRef(false);
   
-  // âœ… IMPROVED: Rating debounce ref
+  //  IMPROVED: Rating debounce ref
   const ratingUpdateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const pendingRatingUpdateRef = useRef<boolean>(false);
 
@@ -241,7 +241,7 @@ export default function EditDriver() {
     userType: 'driver'
   });
 
-  // âœ… IMPROVED: Toast queue processor
+  //  IMPROVED: Toast queue processor
   const processToastQueue = useCallback(() => {
     if (!isToastShowingRef.current && toastQueueRef.current.length > 0) {
       const message = toastQueueRef.current.shift();
@@ -272,7 +272,7 @@ export default function EditDriver() {
     }, 500);
   }, [processToastQueue]);
 
-  // âœ… IMPROVED: Fuel toast queue processor
+  //  IMPROVED: Fuel toast queue processor
   const processFuelToastQueue = useCallback(() => {
     if (!isFuelToastShowingRef.current && fuelToastQueueRef.current.length > 0) {
       const message = fuelToastQueueRef.current.shift();
@@ -302,7 +302,7 @@ export default function EditDriver() {
     }, 500);
   }, [processFuelToastQueue]);
 
-  // âœ… IMPROVED: Enhanced photo URL extraction
+  //  IMPROVED: Enhanced photo URL extraction
   const getStoredPhotoPath = useCallback((photoUrl?: string | null): string | null => {
     if (!photoUrl) return null;
     
@@ -333,7 +333,7 @@ export default function EditDriver() {
     }
   }, []);
 
-  // âœ… IMPROVED: Clean up all toast timeouts
+  //  IMPROVED: Clean up all toast timeouts
   const cleanupToasts = useCallback(() => {
     if (toastTimeoutRef.current) {
       clearTimeout(toastTimeoutRef.current);
@@ -349,7 +349,7 @@ export default function EditDriver() {
     isFuelToastShowingRef.current = false;
   }, []);
 
-  // âœ… IMPROVED: Clean up rating timeout
+  //  IMPROVED: Clean up rating timeout
   const cleanupRatingTimeout = useCallback(() => {
     if (ratingUpdateTimeoutRef.current) {
       clearTimeout(ratingUpdateTimeoutRef.current);
@@ -358,7 +358,7 @@ export default function EditDriver() {
     pendingRatingUpdateRef.current = false;
   }, []);
 
-  // âœ… Sentiment Analysis - Positive, Negative, Moderate word lists
+  //  Sentiment Analysis - Positive, Negative, Moderate word lists
   const positiveWords = [
     'good', 'great', 'excellent', 'amazing', 'wonderful', 'fantastic', 'awesome', 'perfect',
     'best', 'nice', 'kind', 'helpful', 'professional', 'reliable', 'trustworthy', 'honest',
@@ -387,7 +387,7 @@ export default function EditDriver() {
     'normal', 'expected', 'reasonable'
   ];
 
-  // âœ… Sentiment analysis function
+  //  Sentiment analysis function
   const analyzeSentiment = useCallback((comment: string): { sentiment: 'positive' | 'negative' | 'moderate' | 'neutral'; score: number } => {
     if (!comment || comment.trim().length === 0) {
       return { sentiment: 'neutral', score: 0 };
@@ -433,7 +433,7 @@ export default function EditDriver() {
     }
   }, []);
 
-  // âœ… IMPROVED: Calculate driver rating based on feedback with sentiment analysis (debounced)
+  //  IMPROVED: Calculate driver rating based on feedback with sentiment analysis (debounced)
   const calculateDriverRating = useCallback(async (driverId: string, immediate: boolean = false) => {
     // Debounce rating updates
     if (!immediate) {
@@ -454,7 +454,7 @@ export default function EditDriver() {
     return performRatingCalculation(driverId);
   }, []);
 
-  // âœ… Separate function for actual rating calculation
+  //  Separate function for actual rating calculation
   const performRatingCalculation = useCallback(async (driverId: string) => {
     try {
       // Get all feedback for this driver
@@ -484,7 +484,7 @@ export default function EditDriver() {
       const totalRatingPoints = feedbacks.reduce((sum, f) => sum + (f.rating || 0), 0);
       const averageRating = totalRatingPoints / totalFeedbacks;
      
-      // âœ… Analyze sentiment for each feedback and adjust rating
+      //  Analyze sentiment for each feedback and adjust rating
       let adjustedRating = averageRating;
       let sentimentBreakdown = { positive: 0, negative: 0, moderate: 0, neutral: 0 };
      
@@ -531,7 +531,7 @@ export default function EditDriver() {
     }
   }, [analyzeSentiment]);
 
-  // âœ… IMPROVED: Update driver rating in Firestore with sentiment analysis (debounced)
+  //  IMPROVED: Update driver rating in Firestore with sentiment analysis (debounced)
   const updateDriverRating = useCallback(async (driverId: string, immediate: boolean = false) => {
     try {
       const ratingData = await calculateDriverRating(driverId, immediate);
@@ -567,12 +567,12 @@ export default function EditDriver() {
       // Show sentiment update notification
       if ((ratingData as any).sentimentBreakdown.positive > 0 || (ratingData as any).sentimentBreakdown.negative > 0) {
         const sentimentMessage = (ratingData as any).sentimentBreakdown.positive > (ratingData as any).sentimentBreakdown.negative
-          ? `ðŸ‘ ${(ratingData as any).sentimentBreakdown.positive} positive feedbacks`
+          ? `${(ratingData as any).sentimentBreakdown.positive} positive feedbacks`
           : (ratingData as any).sentimentBreakdown.negative > (ratingData as any).sentimentBreakdown.positive
-          ? `ðŸ‘Ž ${(ratingData as any).sentimentBreakdown.negative} negative feedbacks`
-          : `ðŸ“Š ${(ratingData as any).sentimentBreakdown.moderate} moderate feedbacks`;
+          ? `${(ratingData as any).sentimentBreakdown.negative} negative feedbacks`
+          : `${(ratingData as any).sentimentBreakdown.moderate} moderate feedbacks`;
        
-        toast.success(`â­ Rating: ${(ratingData as any).rating.toFixed(1)}/5. ${sentimentMessage}`, { duration: 4000 });
+        toast.success(`­ Rating: ${(ratingData as any).rating.toFixed(1)}/5. ${sentimentMessage}`, { duration: 4000 });
       }
      
       return ratingData;
@@ -582,7 +582,7 @@ export default function EditDriver() {
     }
   }, [calculateDriverRating]);
 
-  // âœ… IMPROVED: Listen for feedback changes with debounce
+  //  IMPROVED: Listen for feedback changes with debounce
   useEffect(() => {
     if (!driverId || loading) return;
    
@@ -593,7 +593,7 @@ export default function EditDriver() {
     );
    
     const unsubscribe = onSnapshot(feedbackQuery, async (snapshot) => {
-      // âœ… Debounced rating update
+      //  Debounced rating update
       await updateDriverRating(driverId, false);
     }, (error) => {
       console.error('Error listening to feedback changes:', error);
@@ -605,7 +605,7 @@ export default function EditDriver() {
     };
   }, [driverId, loading, updateDriverRating, cleanupRatingTimeout]);
 
-  // âœ… Update rating when a new feedback is added (triggered by real-time listener)
+  //  Update rating when a new feedback is added (triggered by real-time listener)
   const updateRatingOnFeedback = useCallback(async () => {
     if (!driverId) return;
     await updateDriverRating(driverId, false);
@@ -784,9 +784,9 @@ export default function EditDriver() {
        
         if ((isOnlineChanged || statusChangedLocal)) {
           statusChanged = true;
-          statusMessage = `âš ï¸ Driver status updated to ${data.isOnline ? 'ðŸŸ¢ Online' : 'âšª Offline'} (from driver app)`;
+          statusMessage = `⚠️ Driver status updated to ${data.isOnline ? 'Online' : '⚠️ª Offline'} (from driver app)`;
           addStatusUpdate(statusMessage);
-          // âœ… IMPROVED: Use debounced toast
+          //  IMPROVED: Use debounced toast
           addStatusToast(statusMessage);
         }
 
@@ -818,9 +818,9 @@ export default function EditDriver() {
               fuelChanged = true;
               const diff = (newFuel[typedKey] || 0) - (oldFuel[typedKey] || 0);
               const sign = diff > 0 ? '+' : '';
-              fuelMessage = `âš ï¸ Fuel ${diff > 0 ? 'increased' : 'decreased'}: ${key} ${sign}${diff.toFixed(1)}L`;
+              fuelMessage = `⚠️ Fuel ${diff > 0 ? 'increased' : 'decreased'}: ${key} ${sign}${diff.toFixed(1)}L`;
               addStatusUpdate(fuelMessage);
-              // âœ… IMPROVED: Use debounced fuel toast
+              //  IMPROVED: Use debounced fuel toast
               addFuelToast(fuelMessage);
               break;
             }
@@ -865,7 +865,7 @@ export default function EditDriver() {
         };
       });
 
-      // âœ… Only show toast if not already showing
+      //  Only show toast if not already showing
       if (statusChanged && statusMessage && isMountedRef.current) {
         addStatusToast(statusMessage);
       }
@@ -873,9 +873,9 @@ export default function EditDriver() {
         addFuelToast(fuelMessage);
       }
     }, (error) => {
-      console.error('âŒ Real-time listener error:', error);
+      console.error('Œ Real-time listener error:', error);
       if (isMountedRef.current) {
-        toast.error('âŒ Connection error. Retrying...');
+        toast.error('Œ Connection error. Retrying...');
       }
     });
   }, [driverId, addStatusUpdate, addStatusToast, addFuelToast]);
@@ -885,7 +885,7 @@ export default function EditDriver() {
     return (
       <div ref={statusContainerRef} className={`rounded-lg shadow-lg border p-3 transition-all duration-300 animate-in slide-in-from-top-2 ${getCardClass()}`}>
         <div className="flex items-center justify-between mb-2">
-          <span className={`text-sm font-medium ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-700'}`}>ðŸ“¡ Live Status Updates</span>
+          <span className={`text-sm font-medium ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-700'}`}>Live Status Updates</span>
           <span className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-400'}`}>({statusUpdateMessages.length} updates)</span>
         </div>
         <div className="space-y-1 max-h-24 overflow-y-auto">
@@ -906,14 +906,14 @@ export default function EditDriver() {
 
   const fetchDriver = async () => {
     try {
-      console.log('ðŸ”„ Fetching driver with ID:', driverId);
+      console.log('Fetching driver with ID:', driverId);
       const docRef = doc(db, 'drivers', driverId);
       const docSnap = await getDoc(docRef);
      
       if (docSnap.exists()) {
         const data = docSnap.data();
        
-        // âœ… Calculate rating from feedback if not present
+        //  Calculate rating from feedback if not present
         let rating = data.rating || 0;
         let totalFeedbacks = data.totalFeedbacks || 0;
         let totalRatingPoints = data.totalRatingPoints || 0;
@@ -969,7 +969,7 @@ export default function EditDriver() {
         router.push('/drivers');
       }
     } catch (error) {
-      console.error('âŒ Error fetching driver:', error);
+      console.error('Œ Error fetching driver:', error);
       toast.error('Failed to load driver data');
     } finally {
       setLoading(false);
@@ -1007,9 +1007,9 @@ export default function EditDriver() {
       });
 
       setFormData(prev => ({ ...prev, isOnline: newStatus, status: newStatus ? 'available' : 'offline' }));
-      toast.success(`Driver is now ${newStatus ? 'ðŸŸ¢ Online' : 'âšª Offline'}`);
+      toast.success(`Driver is now ${newStatus ? 'Online' : '⚠️ª Offline'}`);
     } catch (error: any) {
-      console.error('âŒ Error toggling status:', error);
+      console.error('Œ Error toggling status:', error);
       toast.error(error.code === 'not-found' ? 'Driver document not found. Please refresh and try again.' : 'Failed to update driver status');
     } finally {
       setUpdatingStatus(false);
@@ -1061,7 +1061,7 @@ export default function EditDriver() {
       emailCheckCache.current.set(cacheKey, exists);
       return exists;
     } catch (error) {
-      console.error('âŒ Error checking email:', error);
+      console.error('Œ Error checking email:', error);
       return false;
     }
   }, [driver?.email]);
@@ -1075,7 +1075,7 @@ export default function EditDriver() {
     if (name === 'email' && value && driver?.email !== value) {
       checkEmailExists(value, driverId).then(exists => {
         setEmailError(exists);
-        if (exists) toast.error('âš ï¸ This email is already used by another driver!');
+        if (exists) toast.error('⚠️ This email is already used by another driver!');
       });
     } else if (name === 'email' && value === driver?.email) {
       setEmailError(false);
@@ -1096,8 +1096,7 @@ export default function EditDriver() {
     if (name === 'amount' && (numValue as any) > availableFuel && availableFuel > 0) {
       toast.error(` Maximum available is ${availableFuel.toFixed(1)}L for ${fuelData.fuelType}`, {
         duration: 3000,
-        icon: ''
-      });
+        icon: '⚠️' });
       setFuelData(prev => ({ ...prev, [name]: availableFuel }));
       return;
     }
@@ -1145,17 +1144,17 @@ export default function EditDriver() {
         if (currentUser && currentUser.uid === driverId) {
           await deleteUser(currentUser);
         } else {
-          toast.error('âš ï¸ Auth account deletion requires the Firebase Admin SDK. The Firestore driver record will still be removed.', { duration: 5000 });
+          toast.error('⚠️ Auth account deletion requires the Firebase Admin SDK. The Firestore driver record will still be removed.', { duration: 5000 });
         }
       } catch (authError) {
-        console.log('â„¹ï¸ Could not delete from Auth:', authError);
+        console.log('ℹ️ Could not delete from Auth:', authError);
       }
      
       await deleteDoc(docRef);
       toast.success('Driver deleted successfully!');
       router.push('/drivers');
     } catch (error: any) {
-      console.error('âŒ Error deleting driver:', error);
+      console.error('Œ Error deleting driver:', error);
       toast.error(error.code === 'not-found' ? 'Driver document not found. It may have been already deleted.' : 'Failed to delete driver: ' + (error.message || 'Please try again'));
     } finally {
       setDeletingDriver(false);
@@ -1204,7 +1203,7 @@ export default function EditDriver() {
             }
           }
         } catch (error) {
-          console.log('â„¹ï¸ Could not fetch user display name, using fallback:', error);
+          console.log('ℹ️ Could not fetch user display name, using fallback:', error);
         }
       }
 
@@ -1327,10 +1326,9 @@ export default function EditDriver() {
           };
         });
 
-        toast.success(`âœ… ${result.amount}L of ${result.fuelType} added to driver by ${result.adminName}!`, {
+        toast.success(` ${result.amount}L of ${result.fuelType} added to driver by ${result.adminName}!`, {
           duration: 4000,
-          icon: ''
-        });
+          icon: '⚠️' });
 
         setShowFuelModal(false);
         setFuelData({ fuelType: 'Petrol', amount: 0, note: '' });
@@ -1345,13 +1343,11 @@ export default function EditDriver() {
           const requested = parseFloat(parts[2]);
           toast.error(` Not enough fuel in main tank! Available: ${available.toFixed(1)}L, Requested: ${requested.toFixed(1)}L. Please reduce the amount or import more fuel.`, {
             duration: 5000,
-            icon: ''
-          });
+            icon: '⚠️' });
         } else {
           toast.error(` Not enough fuel in main tank! Please reduce the amount or import more fuel.`, {
             duration: 5000,
-            icon: ''
-          });
+            icon: '⚠️' });
         }
       } else {
         toast.error(error.message || 'Failed to add fuel to driver');
@@ -1378,7 +1374,7 @@ export default function EditDriver() {
     reader.readAsDataURL(file);
   };
 
-  // âœ… IMPROVED: Enhanced photo save with better error handling
+  //  IMPROVED: Enhanced photo save with better error handling
   const handleSavePhoto = async () => {
     if (!selectedFile || !driverId) { toast.error('No file selected'); return; }
 
@@ -1394,7 +1390,7 @@ export default function EditDriver() {
         return;
       }
      
-      // âœ… IMPROVED: Better photo deletion with path validation
+      //  IMPROVED: Better photo deletion with path validation
       if (driver?.photoURL) {
         const storedPath = getStoredPhotoPath(driver.photoURL);
         const candidatePaths = [
@@ -1414,19 +1410,19 @@ export default function EditDriver() {
             const fileRef = ref(storage, path);
             await deleteObject(fileRef);
             deleted = true;
-            console.log('âœ… Deleted old photo:', path);
+            console.log(' Deleted old photo:', path);
             break;
           } catch (err) {
             // Continue trying other paths
-            console.log('â„¹ï¸ Could not delete at path:', path, err);
+            console.log('ℹ️ Could not delete at path:', path, err);
           }
         }
         if (!deleted) {
-          console.log('â„¹ï¸ No existing photo found to delete');
+          console.log('ℹ️ No existing photo found to delete');
         }
       }
 
-      // âœ… IMPROVED: Use unique filename with timestamp
+      //  IMPROVED: Use unique filename with timestamp
       const timestamp = Date.now();
       const fileExtension = selectedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
       const storagePath = `drivers/${driverId}/profile_${timestamp}.${fileExtension}`;
@@ -1448,7 +1444,7 @@ export default function EditDriver() {
         },
         (error) => {
           if (!isMountedRef.current) return;
-          console.error('âŒ Upload error:', error);
+          console.error('Œ Upload error:', error);
           toast.error('Upload failed: ' + (error.message || 'Unknown error'));
           setUploadingPhoto(false);
           setUploadProgress(0);
@@ -1458,7 +1454,7 @@ export default function EditDriver() {
           try {
             const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
             
-            // âœ… IMPROVED: Store both the URL and the storage path for easier deletion later
+            //  IMPROVED: Store both the URL and the storage path for easier deletion later
             await updateDoc(docRef, {
               photoURL: downloadURL,
               driverPhoto: downloadURL,
@@ -1473,7 +1469,7 @@ export default function EditDriver() {
             if (fileInputRef.current) fileInputRef.current.value = '';
             toast.success('Photo uploaded and saved successfully!');
           } catch (error: any) {
-            console.error('âŒ Error after upload:', error);
+            console.error('Œ Error after upload:', error);
             toast.error('Failed to save photo: ' + (error.message || 'Try again'));
           } finally {
             setUploadingPhoto(false);
@@ -1481,14 +1477,14 @@ export default function EditDriver() {
         }
       );
     } catch (error: any) {
-      console.error('âŒ Save error:', error);
+      console.error('Œ Save error:', error);
       toast.error('Failed to save photo: ' + (error.message || 'Try again'));
       setUploadingPhoto(false);
       setUploadProgress(0);
     }
   };
 
-  // âœ… IMPROVED: Enhanced photo removal with better path handling
+  //  IMPROVED: Enhanced photo removal with better path handling
   const handleRemovePhoto = async () => {
     if (!driver?.photoURL) return;
     if (!confirm('Remove this photo?')) return;
@@ -1501,7 +1497,7 @@ export default function EditDriver() {
         return;
       }
      
-      // âœ… IMPROVED: Check for stored path from metadata first
+      //  IMPROVED: Check for stored path from metadata first
       const data = docSnap.data();
       const storedPath = data.photoStoragePath || getStoredPhotoPath(driver.photoURL);
       
@@ -1522,15 +1518,15 @@ export default function EditDriver() {
           const fileRef = ref(storage, path);
           await deleteObject(fileRef);
           deleted = true;
-          console.log('âœ… Deleted photo:', path);
+          console.log(' Deleted photo:', path);
           break;
         } catch (err) {
-          console.log('â„¹ï¸ Could not delete at path:', path, err);
+          console.log('ℹ️ Could not delete at path:', path, err);
         }
       }
       
       if (!deleted) {
-        console.log('â„¹ï¸ No storage photo found to delete');
+        console.log('ℹ️ No storage photo found to delete');
       }
 
       await updateDoc(docRef, { 
@@ -1546,7 +1542,7 @@ export default function EditDriver() {
       if (fileInputRef.current) fileInputRef.current.value = '';
       toast.success('Photo removed successfully');
     } catch (error) {
-      console.error('âŒ Remove error:', error);
+      console.error('Œ Remove error:', error);
       toast.error('Failed to remove photo');
     }
   };
@@ -1627,9 +1623,8 @@ export default function EditDriver() {
           });
 
           setHasExistingPassword(true);
-          toast.success(`âœ… Password created successfully for ${driverName}!`, {
+          toast.success(` Password created successfully for ${driverName}!`, {
             duration: 4000,
-            icon: 'ðŸ”'
           });
 
           setShowPasswordModal(false);
@@ -1686,9 +1681,8 @@ export default function EditDriver() {
               });
 
               setHasExistingPassword(true);
-              toast.success(`âœ… Password created successfully for ${driverName}!`, {
+              toast.success(` Password created successfully for ${driverName}!`, {
                 duration: 4000,
-                icon: 'ðŸ”'
               });
 
               setShowPasswordModal(false);
@@ -1709,9 +1703,8 @@ export default function EditDriver() {
 
         // Success
         if (data.success) {
-          toast.success(`âœ… Password updated successfully for ${driverName}!`, {
+          toast.success(` Password updated successfully for ${driverName}!`, {
             duration: 4000,
-            icon: 'ðŸ”'
           });
 
           // Update local state
@@ -1744,14 +1737,14 @@ export default function EditDriver() {
               needsPasswordReset: true
             });
 
-            toast.success(`ðŸ“§ Password reset email sent to ${driverEmail}`, {
+            toast.success(`Password reset email sent to ${driverEmail}`, {
               duration: 5000,
-              icon: 'ðŸ“§'
+              icon: '📧'
             });
             
             toast.success('The driver will receive an email to set their own password.', {
               duration: 4000,
-              icon: 'â„¹ï¸'
+              icon: 'ℹ️'
             });
 
             setShowPasswordModal(false);
@@ -1945,7 +1938,7 @@ export default function EditDriver() {
       if (currentEmail !== newEmail && newEmail) {
         const emailExists = await checkEmailExists(newEmail, driverId);
         if (emailExists) {
-          toast.error('âŒ This email is already used by another driver.');
+          toast.error('Œ This email is already used by another driver.');
           setSaving(false);
           setEmailError(true);
           return;
@@ -2001,10 +1994,10 @@ export default function EditDriver() {
     }
 
     const statusConfig = {
-      live: { label: 'â— Live', className: 'text-sm text-green-200 animate-pulse' },
-      stale: { label: 'â— Stale', className: 'text-sm text-yellow-200' },
-      offline: { label: 'â— No Signal', className: 'text-sm text-red-200' },
-      unknown: { label: 'â— Waiting for GPS', className: 'text-sm text-blue-200' }
+      live: { label: '— Live', className: 'text-sm text-green-200 animate-pulse' },
+      stale: { label: '— Stale', className: 'text-sm text-yellow-200' },
+      offline: { label: '— No Signal', className: 'text-sm text-red-200' },
+      unknown: { label: '— Waiting for GPS', className: 'text-sm text-blue-200' }
     }[locationStatus];
 
     const formatAge = () => {
@@ -2055,7 +2048,7 @@ export default function EditDriver() {
           {driver?.heading !== undefined && (
             <div>
               <p className="text-sm text-blue-200">Heading</p>
-              <p className="text-base font-medium text-white">{Number(driver.heading).toFixed(1)}Â°</p>
+              <p className="text-base font-medium text-white">{Number(driver.heading).toFixed(1)}°</p>
             </div>
           )}
         </div>
@@ -2088,7 +2081,7 @@ export default function EditDriver() {
       <div className={`text-center py-12 ${getBackgroundClass()}`}>
         <h2 className={`text-3xl font-bold ${userBackground === 'dark' ? 'text-white' : 'text-gray-800'}`}>Driver Not Found</h2>
         <p className={`text-base mt-2 ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>The driver you're looking for doesn't exist.</p>
-        <Link href="/drivers" className="mt-4 inline-block text-green-600 hover:text-green-800 text-base">â† Back to Drivers</Link>
+        <Link href="/drivers" className="mt-4 inline-block text-green-600 hover:text-green-800 text-base">† Back to Drivers</Link>
       </div>
     );
   }
@@ -2104,7 +2097,7 @@ export default function EditDriver() {
           <div className="flex flex-wrap items-center gap-4">
             <RealTimeStatusIndicator />
             <Link href="/drivers" className={`text-base ${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'} flex items-center space-x-1`}>
-              <span>â†</span>
+              <span>†</span>
               <span>Back to Drivers</span>
             </Link>
           </div>
@@ -2121,7 +2114,7 @@ export default function EditDriver() {
               <div className="flex items-center space-x-2">
                 <div className={`w-3 h-3 rounded-full ${formData.isOnline ? 'bg-green-500 animate-pulse' : 'bg-gray-400'}`}></div>
                 <span className={`font-medium text-base ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-                  {formData.isOnline ? 'ðŸŸ¢ Online' : 'âšª Offline'}
+                  {formData.isOnline ? 'Online' : '⚠️ª Offline'}
                 </span>
                 <span className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-400'} ml-2`}>(Synced from driver app)</span>
               </div>
@@ -2151,7 +2144,7 @@ export default function EditDriver() {
                     <span>Updating...</span>
                   </span>
                 ) : (
-                  formData.isOnline ? 'ðŸ”´ Go Offline' : 'ðŸŸ¢ Go Online'
+                  formData.isOnline ? 'Go Offline' : 'Go Online'
                 )}
               </button>
             </div>
@@ -2212,23 +2205,23 @@ export default function EditDriver() {
 
                 <div className="flex flex-wrap gap-3 justify-center">
                   <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept="image/jpeg,image/png,image/gif,image/webp" className="hidden" />
-                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploadingPhoto} className="px-4 py-2 text-base font-medium text-white bg-blue-500 rounded-lg hover:bg-blue-600 transition disabled:opacity-50">ðŸ“ Select Photo</button>
+                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploadingPhoto} className="px-4 py-2 text-base font-medium text-white bg-blue-500 rounded-lg hover:bg-blue-600 transition disabled:opacity-50">Select Photo</button>
                   {selectedFile && !uploadingPhoto && (
-                    <button type="button" onClick={handleSavePhoto} className="px-4 py-2 text-base font-medium text-white bg-green-500 rounded-lg hover:bg-green-600 transition">ðŸ’¾ Save Photo</button>
+                    <button type="button" onClick={handleSavePhoto} className="px-4 py-2 text-base font-medium text-white bg-green-500 rounded-lg hover:bg-green-600 transition">Save Photo</button>
                   )}
                   {uploadingPhoto && (
-                    <button type="button" disabled className="px-4 py-2 text-base font-medium text-white bg-gray-500 rounded-lg cursor-not-allowed">â³ Uploading...</button>
+                    <button type="button" disabled className="px-4 py-2 text-base font-medium text-white bg-gray-500 rounded-lg cursor-not-allowed">³ Uploading...</button>
                   )}
                   {driver.photoURL && !selectedFile && !uploadingPhoto && (
-                    <button type="button" onClick={handleRemovePhoto} className="px-4 py-2 text-base font-medium text-white bg-red-500 rounded-lg hover:bg-red-600 transition">âŒ Remove</button>
+                    <button type="button" onClick={handleRemovePhoto} className="px-4 py-2 text-base font-medium text-white bg-red-500 rounded-lg hover:bg-red-600 transition">Œ Remove</button>
                   )}
                 </div>
                 {selectedFile && !uploadingPhoto && (
-                  <p className="text-sm text-green-600">ðŸ“„ {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB) - Ready to upload</p>
+                  <p className="text-sm text-green-600">{selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB) - Ready to upload</p>
                 )}
                 {driver.photoURL && !selectedFile && (
                   <div className="text-center">
-                    <p className="text-sm text-green-600">âœ… Photo is saved and synced to Flutter</p>
+                    <p className="text-sm text-green-600"> Photo is saved and synced to Flutter</p>
                   </div>
                 )}
                 {uploadProgress > 0 && uploadProgress < 100 && (
@@ -2248,7 +2241,7 @@ export default function EditDriver() {
               <div>
                 <label className={`block text-base font-medium ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-700'} mb-2`}>Email Address *</label>
                 <input type="email" name="email" value={formData.email} onChange={handleChange} required className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-base ${emailError ? 'border-red-500 bg-red-50' : userBackground === 'dark' ? 'bg-gray-700 text-white border-gray-600' : 'bg-white border-gray-300'}`} placeholder="john@example.com" />
-                {emailError && <p className="text-sm text-red-500 mt-1">âš ï¸ This email is already used by another driver!</p>}
+                {emailError && <p className="text-sm text-red-500 mt-1">⚠️ This email is already used by another driver!</p>}
               </div>
               <div>
                 <label className={`block text-base font-medium ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-700'} mb-2`}>Phone Number *</label>
@@ -2295,7 +2288,7 @@ export default function EditDriver() {
                   </div>
                   <div>
                     <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>Rating</p>
-                    {/* âœ… Star Rating Display - Live Updates from Feedback with Sentiment Analysis */}
+                    {/*  Star Rating Display - Live Updates from Feedback with Sentiment Analysis */}
                     <div className="flex flex-wrap items-center space-x-2">
                       <StarRating rating={driver.rating || 0} size="sm" showLabel={false} userBackground={userBackground} />
                       <span className={`text-base font-medium ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>
@@ -2312,7 +2305,7 @@ export default function EditDriver() {
                   </div>
                 </div>
                
-                {/* âœ… Large Star Rating Display with Sentiment Breakdown */}
+                {/*  Large Star Rating Display with Sentiment Breakdown */}
                 <div className={`mt-4 pt-4 border-t ${userBackground === 'dark' ? 'border-gray-600' : 'border-gray-200'}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center space-x-4">
@@ -2325,11 +2318,11 @@ export default function EditDriver() {
                       </div>
                     </div>
                     <div className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'} flex flex-wrap items-center space-x-1`}>
-                      <span className="text-yellow-400">â˜…</span>
+                      <span className="text-yellow-400">˜…</span>
                       <span className="font-medium">{driver.rating?.toFixed(1) || '0.0'}</span>
                       <span>({driver.totalFeedbacks || 0})</span>
                       {driver.rating && driver.rating >= 4.5 && (
-                        <span className="ml-2 px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-sm font-medium">â­ Excellent</span>
+                        <span className="ml-2 px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-sm font-medium">­ Excellent</span>
                       )}
                       {driver.rating && driver.rating >= 3.5 && driver.rating < 4.5 && (
                         <span className="ml-2 px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full text-sm font-medium">Good</span>
@@ -2338,7 +2331,7 @@ export default function EditDriver() {
                         <span className="ml-2 px-2 py-0.5 bg-orange-100 text-orange-700 rounded-full text-sm font-medium">Average</span>
                       )}
                       {driver.rating && driver.rating < 2 && driver.rating > 0 && (
-                        <span className="ml-2 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-sm font-medium animate-pulse">âš ï¸ Poor</span>
+                        <span className="ml-2 px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-sm font-medium animate-pulse">⚠️ Poor</span>
                       )}
                       {(!driver.rating || driver.rating === 0) && (
                         <span className="ml-2 px-2 py-0.5 bg-gray-100 text-gray-500 rounded-full text-sm font-medium">No ratings yet</span>
@@ -2346,29 +2339,29 @@ export default function EditDriver() {
                     </div>
                   </div>
                  
-                  {/* âœ… Sentiment Breakdown - Shows positive, negative, moderate feedback counts */}
+                  {/*  Sentiment Breakdown - Shows positive, negative, moderate feedback counts */}
                   {((driver.sentimentPositive ?? 0) > 0 || (driver.sentimentNegative ?? 0) > 0 || (driver.sentimentModerate ?? 0) > 0) && (
                     <div className="mt-3">
                       <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'} mb-1`}>Sentiment Analysis</p>
                       <div className="flex flex-wrap gap-2">
                         {(driver.sentimentPositive ?? 0) > 0 && (
                           <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">
-                            ðŸ‘ Positive: {driver.sentimentPositive}
+                            Positive: {driver.sentimentPositive}
                           </span>
                         )}
                         {(driver.sentimentNegative ?? 0) > 0 && (
                           <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium">
-                            ðŸ‘Ž Negative: {driver.sentimentNegative}
+                            Negative: {driver.sentimentNegative}
                           </span>
                         )}
                         {(driver.sentimentModerate ?? 0) > 0 && (
                           <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-sm font-medium">
-                            ðŸ“Š Moderate: {driver.sentimentModerate}
+                            Moderate: {driver.sentimentModerate}
                           </span>
                         )}
                         {(driver.sentimentNeutral ?? 0) > 0 && (
                           <span className="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm font-medium">
-                            ðŸ˜ Neutral: {driver.sentimentNeutral}
+                            Neutral: {driver.sentimentNeutral}
                           </span>
                         )}
                       </div>
@@ -2406,7 +2399,7 @@ export default function EditDriver() {
 
             {driver && (
               <div className={`p-4 rounded-lg border ${userBackground === 'dark' ? 'bg-blue-900/30 border-blue-700' : 'bg-blue-50 border-blue-200'} w-full`}>
-                <h3 className={`text-base font-medium ${userBackground === 'dark' ? 'text-blue-300' : 'text-blue-800'} mb-3`}>ðŸ‘ï¸ Driver Preview (How clients see you)</h3>
+                <h3 className={`text-base font-medium ${userBackground === 'dark' ? 'text-blue-300' : 'text-blue-800'} mb-3`}>¸ Driver Preview (How clients see you)</h3>
                 <div className="flex flex-wrap items-center space-x-4">
                   <div className="w-16 h-16 rounded-full overflow-hidden bg-gray-200 border-2 border-blue-300 flex-shrink-0">
                     {driver.photoURL ? (
@@ -2419,17 +2412,17 @@ export default function EditDriver() {
                   </div>
                   <div>
                     <p className={`font-medium text-base ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>{driver.name}</p>
-                    <p className={`text-base ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-600'}`}>ðŸ“± {driver.phone}</p>
-                    <p className={`text-base ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-600'}`}>ðŸš— {driver.vehicleType || 'N/A'}</p>
+                    <p className={`text-base ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-600'}`}>{driver.phone}</p>
+                    <p className={`text-base ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-600'}`}>{driver.vehicleType || 'N/A'}</p>
                     <div className="flex flex-wrap items-center space-x-2 mt-1">
                       <span className={`w-2 h-2 rounded-full ${formData.isOnline ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                      <span className={`text-sm ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-500'}`}>{formData.isOnline ? 'ðŸŸ¢ Available' : 'ðŸ”´ Offline'}</span>
-                      {/* âœ… Show star rating in preview */}
+                      <span className={`text-sm ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-500'}`}>{formData.isOnline ? 'Available' : 'Offline'}</span>
+                      {/*  Show star rating in preview */}
                       <StarRating rating={driver.rating || 0} size="sm" showLabel={false} userBackground={userBackground} />
                     </div>
                   </div>
                 </div>
-                <p className={`text-sm ${userBackground === 'dark' ? 'text-blue-300' : 'text-blue-600'} mt-2`}>ðŸ’¡ This is how your profile appears to clients when they request fuel</p>
+                <p className={`text-sm ${userBackground === 'dark' ? 'text-blue-300' : 'text-blue-600'} mt-2`}>This is how your profile appears to clients when they request fuel</p>
               </div>
             )}
 
@@ -2437,7 +2430,7 @@ export default function EditDriver() {
               <div className="flex flex-wrap items-center justify-between">
                 <div>
                   <h3 className={`text-base font-bold ${hasExistingPassword ? userBackground === 'dark' ? 'text-yellow-400' : 'text-yellow-800' : userBackground === 'dark' ? 'text-red-400' : 'text-red-800'}`}>
-                    {hasExistingPassword ? 'ðŸ”‘ Change Password' : 'ðŸ” CREATE ACCOUNT'}
+                    {hasExistingPassword ? 'Change Password' : 'CREATE ACCOUNT'}
                   </h3>
                   <p className={`text-sm ${hasExistingPassword ? userBackground === 'dark' ? 'text-yellow-300' : 'text-yellow-700' : userBackground === 'dark' ? 'text-red-300' : 'text-red-700'}`}>
                     {hasExistingPassword ? 'Update the password for this driver' : 'Create a driver account with UID as document ID'}
@@ -2460,7 +2453,7 @@ export default function EditDriver() {
             </div>
 
             <div className="flex flex-wrap justify-between items-center pt-6 border-t border-gray-200">
-              <button type="button" onClick={() => setShowDeleteModal(true)} className="px-4 py-2 text-base font-medium text-white bg-red-500 rounded-lg hover:bg-red-600 transition">ðŸ—‘ï¸ Delete Driver</button>
+              <button type="button" onClick={() => setShowDeleteModal(true)} className="px-4 py-2 text-base font-medium text-white bg-red-500 rounded-lg hover:bg-red-600 transition">¸ Delete Driver</button>
               <div className="flex flex-wrap space-x-3">
                 <Link href="/drivers" className={`px-4 py-2 text-base font-medium ${userBackground === 'dark' ? 'text-gray-300 bg-gray-700 hover:bg-gray-600' : 'text-gray-700 bg-gray-100 hover:bg-gray-200'} rounded-lg transition`}>Cancel</Link>
                 <button type="submit" disabled={saving || emailError} className={`px-6 py-2 text-base font-medium text-white rounded-lg transition ${emailError ? 'bg-gray-400 cursor-not-allowed' : 'bg-green-500 hover:bg-green-600'}`}>
@@ -2491,12 +2484,12 @@ export default function EditDriver() {
                   <strong>Note:</strong> {hasExistingPassword ? 'This will update the driver\'s password in Firebase Auth.' : 'This will create a driver account with UID as document ID.'}
                 </p>
                 <div className="text-base text-gray-600 mt-2 space-y-1">
-                  <p>ðŸ“§ Email: <strong>{driver?.email}</strong></p>
-                  <p>ðŸ‘¤ Name: <strong>{driver?.name}</strong></p>
-                  <p>ðŸ“± Phone: <strong>{driver?.phone}</strong></p>
+                  <p>Email: <strong>{driver?.email}</strong></p>
+                  <p>Name: <strong>{driver?.name}</strong></p>
+                  <p>Phone: <strong>{driver?.phone}</strong></p>
                 </div>
                 <div className="mt-2 p-2 bg-green-100 border border-green-300 rounded text-sm text-green-800">
-                  âœ… <strong>Direct Update:</strong> Password will be updated directly in Firebase Auth.
+                   <strong>Direct Update:</strong> Password will be updated directly in Firebase Auth.
                 </div>
               </div>
 
@@ -2510,7 +2503,7 @@ export default function EditDriver() {
                   <input type="password" name="confirmPassword" value={passwordData.confirmPassword} onChange={handlePasswordChange} required className={`w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-base ${userBackground === 'dark' ? 'bg-gray-700 text-white border-gray-600' : 'bg-white border-gray-300'}`} placeholder="Confirm new password" />
                   {passwordData.newPassword && passwordData.confirmPassword &&
                    passwordData.newPassword !== passwordData.confirmPassword && (
-                    <p className="text-sm text-red-500 mt-1">âš ï¸ Passwords do not match</p>
+                    <p className="text-sm text-red-500 mt-1">⚠️ Passwords do not match</p>
                   )}
                 </div>
                 <div className="flex flex-wrap justify-end space-x-3 pt-4">
@@ -2594,17 +2587,17 @@ export default function EditDriver() {
                   />
                   {mainTankStock[fuelData.fuelType] === 0 && (
                     <p className="text-sm text-red-500 mt-1 font-bold animate-pulse">
-                      â›” No fuel available in main tank for {fuelData.fuelType}. Please import fuel first.
+                      ›” No fuel available in main tank for {fuelData.fuelType}. Please import fuel first.
                     </p>
                   )}
                   {fuelData.amount > 0 && mainTankStock[fuelData.fuelType] > 0 && fuelData.amount <= mainTankStock[fuelData.fuelType] && (
                     <p className="text-sm text-green-500 mt-1">
-                      âœ… After top-up: {(mainTankStock[fuelData.fuelType] - fuelData.amount).toFixed(1)}L remaining in main tank
+                       After top-up: {(mainTankStock[fuelData.fuelType] - fuelData.amount).toFixed(1)}L remaining in main tank
                     </p>
                   )}
                   {fuelData.amount > 0 && mainTankStock[fuelData.fuelType] > 0 && fuelData.amount > mainTankStock[fuelData.fuelType] && (
                     <p className="text-sm text-red-500 mt-1 font-bold">
-                      âš ï¸ Amount exceeds available fuel! Maximum: {mainTankStock[fuelData.fuelType]?.toFixed(1)}L
+                      ⚠️ Amount exceeds available fuel! Maximum: {mainTankStock[fuelData.fuelType]?.toFixed(1)}L
                     </p>
                   )}
                 </div>
@@ -2636,7 +2629,7 @@ export default function EditDriver() {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 mx-4">
               <div className="flex justify-between items-center mb-4">
-                <h2 className="text-2xl font-bold text-red-600">âš ï¸ Delete Driver</h2>
+                <h2 className="text-2xl font-bold text-red-600">⚠️ Delete Driver</h2>
                 <button type="button" onClick={() => setShowDeleteModal(false)} className="text-gray-400 hover:text-gray-600">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -2645,7 +2638,7 @@ export default function EditDriver() {
               </div>
              
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
-                <p className="text-base text-red-700"><strong>âš ï¸ Warning:</strong> This action cannot be undone!</p>
+                <p className="text-base text-red-700"><strong>⚠️ Warning:</strong> This action cannot be undone!</p>
                 <p className="text-base text-gray-600 mt-2">You are about to delete driver: <strong>{driver?.name}</strong></p>
                 <p className="text-base text-gray-600">Email: <strong>{driver?.email}</strong></p>
                 <p className="text-base text-red-600 mt-2">This will permanently delete:</p>
@@ -2670,6 +2663,8 @@ export default function EditDriver() {
     </div>
   );
 }
+
+
 
 
 

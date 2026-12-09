@@ -1,4 +1,4 @@
-'use client'; 
+﻿'use client'; 
  
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'; 
 import { db, auth } from '../../../lib/firebase'; 
@@ -791,8 +791,7 @@ export default function FuelTanks() {
         let status = { 
           color: '', 
           label: '', 
-          icon: '' 
-        }; 
+          icon: '⚠️' }; 
  
         if ( 
           percentage >= 100 || 

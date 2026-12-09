@@ -193,7 +193,7 @@ export default function UpdateFuel() {
         available.push(`${key}: ${Math.round(value)}L`);
       }
     });
-    return available.length > 0 ? available.join(' â€¢ ') : 'No fuel available';
+    return available.length > 0 ? available.join('  ') : 'No fuel available';
   };
 
   const getFuelSummaryFlutter = (fuelMap: Record<string, number | string>) => {
@@ -204,7 +204,7 @@ export default function UpdateFuel() {
         available.push(`${key}: ${Math.round(value)}L`);
       }
     });
-    return available.length > 0 ? available.join(' â€¢ ') : 'No fuel available';
+    return available.length > 0 ? available.join('  ') : 'No fuel available';
   };
 
   const hasFuelToGoOnline = (fuelMap: Record<string, number | string>) => {
@@ -295,7 +295,7 @@ export default function UpdateFuel() {
               <div className="flex items-center">
                 <div className="flex-shrink-0">
                   <div className="h-10 w-10 rounded-full bg-yellow-100 flex items-center justify-center text-2xl">
-                    â„¹ï¸
+                    ℹ️
                   </div>
                 </div>
                 <div className="ml-3">
@@ -316,7 +316,7 @@ export default function UpdateFuel() {
           </div>
         ));
       } else {
-        toast.success(`ðŸ“‹ Found ${combinedResults.totalUpdates} fuel update(s) on ${new Date(date).toLocaleDateString()}`);
+        toast.success(`Found ${combinedResults.totalUpdates} fuel update(s) on ${new Date(date).toLocaleDateString()}`);
       }
     } catch (error) {
       console.error('Error checking fuel history:', error);
@@ -372,7 +372,7 @@ export default function UpdateFuel() {
         }
       });
       
-      toast.success('ðŸ”„ Force refresh sent to driver app!');
+      toast.success('Force refresh sent to driver app!');
     } catch (error) {
       console.error('Error refreshing:', error);
       toast.error('Error refreshing: ' + (error instanceof Error ? error.message : String(error)));
@@ -509,12 +509,12 @@ export default function UpdateFuel() {
 
       toast.success(
         <div>
-          <div><strong>âœ… Fuel updated for {driver.name || 'driver'}!</strong></div>
+          <div><strong> Fuel updated for {driver.name || 'driver'}!</strong></div>
           <div className="text-xs mt-1">{fuelSummary}</div>
           <div className="text-xs mt-1 text-green-600">
-            Status: {hasFuel ? 'ðŸŸ¢ Available to go online' : 'ðŸ”´ Not enough fuel (need > 10L)'}
+            Status: {hasFuel ? 'Available to go online' : 'Not enough fuel (need > 10L)'}
           </div>
-          <div className="text-xs mt-1 text-blue-500">ðŸ”„ Driver app will update automatically</div>
+          <div className="text-xs mt-1 text-blue-500">Driver app will update automatically</div>
         </div>,
         { duration: 6000 }
       );
@@ -661,7 +661,7 @@ export default function UpdateFuel() {
 
       toast.success(
         <div>
-          <div><strong>âœ… Driver created successfully!</strong></div>
+          <div><strong> Driver created successfully!</strong></div>
           <div className="text-xs mt-1">Name: {newDriver.name}</div>
           <div className="text-xs">Email: {newDriver.email}</div>
           <div className="text-xs mt-1 text-green-600">Fuel: {fuelSummary}</div>
@@ -725,7 +725,7 @@ export default function UpdateFuel() {
       <div className="max-w-7xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className={`text-3xl font-bold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>â›½ Update Driver Fuel</h1>
+            <h1 className={`text-3xl font-bold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>›½ Update Driver Fuel</h1>
             <p className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>Update fuel levels for individual drivers</p>
             {selectedDriverName && (
               <p className={`text-base text-blue-600 mt-1`}>Selected: <strong>{selectedDriverName}</strong></p>
@@ -733,7 +733,7 @@ export default function UpdateFuel() {
           </div>
           <div className="flex space-x-3">
             <Link href="/fuel" className={`text-base ${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'} flex items-center space-x-1`}>
-              <span>â†</span>
+              <span>⬅️</span>
               <span>Back to Fuel</span>
             </Link>
             <button
@@ -762,7 +762,7 @@ export default function UpdateFuel() {
                     <option key={driver.id} value={driver.id}>
                       {driver.name} - {driver.email}
                       {driver._adminCreated ? ' (Admin)' : ' (App)'}
-                      {hasFuel ? ` ðŸŸ¢ ${Math.round(fuelCount)}L` : ' No Fuel'}
+                      {hasFuel ? ` ${Math.round(fuelCount)}L` : ' No Fuel'}
                     </option>
                   );
                 })}
@@ -810,7 +810,7 @@ export default function UpdateFuel() {
                       </p>
                       <p className="text-sm mt-1 text-gray-600">
                         Total: {totalFuel.toFixed(0)}L
-                        {hasFuel ? ' âœ… Available for online' : ' âŒ Need at least 10L of any fuel to go online'}
+                        {hasFuel ? '  Available for online' : ' Œ Need at least 10L of any fuel to go online'}
                       </p>
                       <p className="text-sm mt-1 text-gray-400">
                         * Flutter requires any fuel type &gt; 10L to go online
@@ -826,7 +826,7 @@ export default function UpdateFuel() {
                       onClick={() => viewDriverHistory(selectedDriverId)}
                       className={`px-4 py-2.5 text-base font-medium ${userBackground === 'dark' ? 'text-blue-400 bg-blue-900/30 hover:bg-blue-900/50' : 'text-blue-600 bg-blue-50 hover:bg-blue-100'} rounded-lg transition`}
                     >
-                      ðŸ“œ View History
+                      View History
                     </button>
                     <button
                       type="button"
@@ -834,7 +834,7 @@ export default function UpdateFuel() {
                       disabled={loading}
                       className={`px-4 py-2.5 text-base font-medium ${userBackground === 'dark' ? 'text-orange-400 bg-orange-900/30 hover:bg-orange-900/50' : 'text-orange-600 bg-orange-50 hover:bg-orange-100'} rounded-lg transition disabled:opacity-50`}
                     >
-                      ðŸ”„ Force Refresh
+                      Force Refresh
                     </button>
                   </div>
                   <div className="flex space-x-3">
@@ -875,7 +875,7 @@ export default function UpdateFuel() {
                   onClick={() => setShowHistory(false)}
                   className={`${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
                 >
-                  âœ•
+                  ❌•
                 </button>
               </div>
               {!fuelHistory || fuelHistory.length === 0 ? (
@@ -932,7 +932,7 @@ export default function UpdateFuel() {
               <div className="flex justify-between items-center mb-4">
                 <div>
                   <h3 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>
-                    ðŸ“Š Fuel Top-ups for {new Date(dateFilter).toLocaleDateString()}
+                    Fuel Top-ups for {new Date(dateFilter).toLocaleDateString()}
                   </h3>
                   <p className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
                     {dateFilteredHistory.driverHistory?.reduce((sum: number, d: { history: unknown[] }) => sum + d.history.length, 0) || 0} top-up(s) found
@@ -942,13 +942,13 @@ export default function UpdateFuel() {
                   onClick={() => setShowDateFilterModal(false)}
                   className={`${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
                 >
-                  âœ•
+                  ❌•
                 </button>
               </div>
 
               {!dateFilteredHistory.driverHistory || dateFilteredHistory.driverHistory.length === 0 ? (
                 <div className="text-center py-12">
-                  <div className="text-6xl mb-4">ðŸ”</div>
+                  <div className="text-6xl mb-4">⛽</div>
                   <h4 className={`text-xl font-medium ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}>No fuel top-ups found</h4>
                   <p className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'} mt-1`}>No drivers received fuel on {new Date(dateFilter).toLocaleDateString()}</p>
                 </div>
@@ -959,7 +959,7 @@ export default function UpdateFuel() {
                       <div className="flex items-center justify-between mb-3">
                         <div>
                           <p className={`text-base font-semibold ${userBackground === 'dark' ? 'text-blue-300' : 'text-blue-800'}`}>
-                            ðŸš› {driverEntry.driverName}
+                            {driverEntry.driverName}
                           </p>
                           <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
                             {driverEntry.history.length} top-up(s) on this day
@@ -1015,7 +1015,7 @@ export default function UpdateFuel() {
                                         {isAddUpdate ? '+' : '-'}{updateAmount.toFixed(0)}L
                                         {update.previousAmount !== undefined && (
                                           <span className="text-gray-400 font-normal">
-                                            {' '}({update.previousAmount.toFixed(0)} â†’ {update.newAmount.toFixed(0)}L)
+                                            {' '}({update.previousAmount.toFixed(0)} †’ {update.newAmount.toFixed(0)}L)
                                           </span>
                                         )}
                                       </span>
@@ -1033,7 +1033,7 @@ export default function UpdateFuel() {
                               
                               {entry.fuelAvailable && (
                                 <span className="text-sm bg-blue-50 px-2 py-1 rounded text-blue-700">
-                                  ðŸ“Š {entry.fuelAvailable}
+                                  {entry.fuelAvailable}
                                 </span>
                               )}
                             </div>
@@ -1043,7 +1043,7 @@ export default function UpdateFuel() {
                                 <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
                                   Remaining: {Object.entries(entry.remainingFuelAfter).map(([key, val]) => 
                                     `${key}: ${Number(val).toFixed(0)}L`
-                                  ).join(' â€¢ ')}
+                                  ).join('  ')}
                                 </p>
                               </div>
                             )}
@@ -1057,7 +1057,7 @@ export default function UpdateFuel() {
               
               <div className="mt-4 pt-4 border-t ${userBackground === 'dark' ? 'border-gray-700' : 'border-gray-200'}">
                 <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-400'}`}>
-                  ðŸ’¡ Showing all drivers who received fuel top-ups on {new Date(dateFilter).toLocaleDateString()}
+                  Showing all drivers who received fuel top-ups on {new Date(dateFilter).toLocaleDateString()}
                 </p>
               </div>
             </div>
@@ -1074,7 +1074,7 @@ export default function UpdateFuel() {
                   onClick={() => setShowCreateDriver(false)}
                   className={`${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'}`}
                 >
-                  âœ•
+                  ❌•
                 </button>
               </div>
 
@@ -1140,7 +1140,7 @@ export default function UpdateFuel() {
                   </div>
 
                   <div className="border-t pt-4">
-                    <h4 className={`text-lg font-medium ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-3`}>â›½ Initial Fuel</h4>
+                    <h4 className={`text-lg font-medium ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-3`}>›½ Initial Fuel</h4>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                       <div>
                         <label className={`block text-base font-medium ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-700'} mb-1`}>Petrol (L)</label>
@@ -1216,7 +1216,7 @@ export default function UpdateFuel() {
 
         {/* Date Filter Section */}
         <div className={`rounded-xl shadow-sm p-6 border ${userBackground === 'dark' ? 'border-gray-700' : 'border-gray-100'} ${getCardClass()}`}>
-          <h2 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-4`}>ðŸ“… Check Fuel Top-ups by Date</h2>
+          <h2 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'} mb-4`}>Check Fuel Top-ups by Date</h2>
           <div className="flex flex-wrap items-center gap-4">
             <div>
               <label className={`block text-base font-medium ${userBackground === 'dark' ? 'text-gray-300' : 'text-gray-700'} mb-1`}>Select Date</label>
@@ -1239,7 +1239,7 @@ export default function UpdateFuel() {
               disabled={isFiltering}
               className="px-4 py-2.5 text-base font-medium text-white bg-blue-500 rounded-lg hover:bg-blue-600 transition disabled:opacity-50 mt-6"
             >
-              {isFiltering ? 'Checking...' : 'ðŸ” Check Top-ups'}
+              {isFiltering ? 'Checking...' : 'Check Top-ups'}
             </button>
             {dateFilter && (
               <span className={`text-base ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-500'} mt-6`}>
@@ -1255,6 +1255,8 @@ export default function UpdateFuel() {
     </div>
   );
 }
+
+
 
 
 

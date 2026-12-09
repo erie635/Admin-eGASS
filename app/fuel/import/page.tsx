@@ -183,7 +183,7 @@ export default function ImportFuel() {
           priceInfo: `KES ${parsedCost.toFixed(2)}/L | Total: KES ${totalCost.toFixed(2)}`,
           capacityInfo: `${newAmount}/${capacity}L (${((newAmount / capacity) * 100).toFixed(1)}%)`,
           pricePerLitre: parsedCost,
-          costDisplay: `ðŸ’° KES ${parsedCost.toFixed(2)}/L | ðŸ’³ Total: KES ${totalCost.toFixed(2)}`
+          costDisplay: `KES ${parsedCost.toFixed(2)}/L | Total: KES ${totalCost.toFixed(2)}`
         };
 
         // Add to activity log (keep last 100)
@@ -249,14 +249,14 @@ export default function ImportFuel() {
 
         await Promise.all(updatePromises);
 
-        toast.success(`âœ… ${result.parsedLitres}L of ${formData.fuelType} distributed to ${activeDrivers.length} active drivers!`, {
+        toast.success(` ${result.parsedLitres}L of ${formData.fuelType} distributed to ${activeDrivers.length} active drivers!`, {
           duration: 4000,
-          icon: 'ðŸšš'
+          icon: '⛽'
         });
       } else {
-        toast(`âš ï¸ Fuel added to company stock but no active drivers to distribute to.`, {
+        toast(`⚠️ Fuel added to company stock but no active drivers to distribute to.`, {
           duration: 4000,
-          icon: 'â„¹ï¸'
+          icon: 'ℹ️'
         });
 
       }
@@ -265,16 +265,16 @@ export default function ImportFuel() {
       // STEP 4: Show success messages with price
       // ============================================
       const percentageFull = (result.newAmount / result.capacity) * 100;
-      let statusEmoji = percentageFull > 90 ? 'âš ï¸' : percentageFull > 80 ? 'ðŸŸ¡' : 'âœ…';
+      const statusEmoji = percentageFull > 90 ? '⚠️' : percentageFull > 80 ? '⚠️' : '';
 
       toast.success(`${statusEmoji} ${result.parsedLitres}L ${formData.fuelType} imported successfully! Tank: ${result.newAmount.toFixed(1)}L (${percentageFull.toFixed(1)}% of capacity)`, {
         duration: 4000,
-        icon: 'â›½'
+        icon: '›½'
       });
 
-      toast.success(`ðŸ’° Cost: KES ${parseFloat(formData.costPerLitre).toFixed(2)}/L | Total: KES ${totalCost.toFixed(2)}`, {
+      toast.success(`Cost: KES ${parseFloat(formData.costPerLitre).toFixed(2)}/L | Total: KES ${totalCost.toFixed(2)}`, {
         duration: 4000,
-        icon: 'ðŸ’³'
+        icon: '💰'
       });
 
       router.push('/fuel');
@@ -298,7 +298,7 @@ export default function ImportFuel() {
             </p>
           </div>
           <Link href="/fuel" className={`text-base ${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'} flex items-center space-x-1`}>
-            <span>â†</span>
+            <span>⬅️</span>
             <span>Back to Fuel</span>
           </Link>
         </div>
@@ -387,7 +387,7 @@ export default function ImportFuel() {
             <div className="p-4 rounded-lg bg-cyan-700 text-white border border-blue-700">
               <p className="text-base">
                
-                â€¢ <strong>Copyright Â© 2026 eGAS. All rights reserved.</strong>
+                 <strong>Copyright © 2026 eGAS. All rights reserved.</strong>
               </p>
             </div>
 
@@ -422,6 +422,9 @@ export default function ImportFuel() {
     </div>
   );
 }
+
+
+
 
 
 

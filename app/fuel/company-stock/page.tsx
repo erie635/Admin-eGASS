@@ -169,7 +169,7 @@ export default function CompanyFuelStock() {
           saveToLocalStorage('cachedFuelStockMainTankTimestamp', updated);
 
           if (!showLoading) {
-            toast.success(`âœ… Data refreshed! Fuel stock updated`);
+            toast.success(` Data refreshed! Fuel stock updated`);
           }
         } else {
           if (!showLoading) {
@@ -319,16 +319,16 @@ export default function CompanyFuelStock() {
             >
               {refreshing ? (
                 <>
-                  <span className="animate-spin">âŸ³</span> Updating...
+                  <span className="animate-spin">Ÿ³</span> Updating...
                 </>
               ) : (
                 <>
-                  âŸ³ {isOnline ? 'Refresh' : 'Reload Cache'}
+                  Ÿ³ {isOnline ? 'Refresh' : 'Reload Cache'}
                 </>
               )}
             </button>
             <Link href="/fuel" className={`text-base ${userBackground === 'dark' ? 'text-gray-400 hover:text-gray-200' : 'text-gray-500 hover:text-gray-700'} flex items-center space-x-1`}>
-              <span>â†</span>
+              <span>⬅️</span>
               <span>Back to Fuel</span>
             </Link>
           </div>
@@ -355,7 +355,7 @@ export default function CompanyFuelStock() {
                 overallPercentage >= 20 ? 'bg-orange-500 text-white' :
                 'bg-red-500 text-white'
               }`}>
-                {overallPercentage >= 100 ? 'ðŸ”´ FULL' : `${overallPercentage.toFixed(1)}%`}
+                {overallPercentage >= 100 ? 'FULL' : `${overallPercentage.toFixed(1)}%`}
               </span>
             </div>
           </div>
@@ -377,8 +377,8 @@ export default function CompanyFuelStock() {
           
           {lastUpdated && (
             <p className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-800'} mt-3`}>
-              ðŸ• Last updated: {new Date(lastUpdated).toLocaleString()}
-              {!isOnline && <span className="ml-2 text-yellow-500">âš ï¸ Offline mode</span>}
+              Last updated: {new Date(lastUpdated).toLocaleString()}
+              {!isOnline && <span className="ml-2 text-yellow-500">⚠️ Offline mode</span>}
             </p>
           )}
         </div>
@@ -388,7 +388,7 @@ export default function CompanyFuelStock() {
           <div className={`p-4 border-b ${userBackground === 'dark' ? 'border-gray-700 bg-gray-800/50' : 'border-gray-200 bg-gray-50'} flex flex-wrap items-center justify-between gap-4`}>
             <div className="flex flex-wrap items-center justify-between gap-4 w-full">
               <h2 className={`text-xl font-semibold ${userBackground === 'dark' ? 'text-white' : 'text-gray-900'}`}> Current Main Tank Levels</h2>
-              <span className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-400'}`}>ðŸ”’ View Only - Managed via Imports</span>
+              <span className={`text-sm ${userBackground === 'dark' ? 'text-gray-400' : 'text-gray-400'}`}>View Only - Managed via Imports</span>
             </div>
           </div>
 
@@ -420,7 +420,7 @@ export default function CompanyFuelStock() {
                           </span>
                           {isFull && (
                             <span className="px-3 py-1 text-sm rounded-full bg-red-100 text-red-600 font-bold animate-pulse">
-                              ðŸš« FULL
+                              FULL
                             </span>
                           )}
                         </div>
@@ -465,11 +465,11 @@ export default function CompanyFuelStock() {
         <div className={`p-4 rounded-lg border ${userBackground === 'dark' ? 'bg-cyan-500/30 border-cyan-700 text-cyan-200' : 'bg-cyan-700 border-cyan-200 text-cyan-700'} w-full`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center space-x-4">
-              <span className={`text-base font-medium ${userBackground === 'dark' ? 'text-gray-100' : 'text-gray-200'}`}>â„¹ï¸ Information:</span>
+              <span className={`text-base font-medium ${userBackground === 'dark' ? 'text-gray-100' : 'text-gray-200'}`}>ℹ️ Information:</span>
               <span className={`text-base ${userBackground === 'dark' ? 'text-cyan-300' : 'text-cyan-300'}`}>Fuel levels are automatically managed through imports</span>
             </div>
             <div className={`text-base ${userBackground === 'dark' ? 'text-cyan-300' : 'text-cyan-300'}`}>
-              ðŸ’¡ Fuel is added only via the Import Fuel page
+              Fuel is added only via the Import Fuel page
             </div>
           </div>
         </div>
@@ -504,6 +504,8 @@ export default function CompanyFuelStock() {
     </div>
   );
 }
+
+
 
 
 

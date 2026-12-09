@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from 'firebase-admin/auth';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 
@@ -7,25 +7,25 @@ function initFirebaseAdmin() {
   try {
     // Check if already initialized
     if (getApps().length > 0) {
-      console.log('âœ… DB Admin already initialized');
+      console.log(' DB Admin already initialized');
       return;
     }
 
-    console.log('ðŸ”„ Initializing DB Admin...');
+    console.log('Initializing DB Admin...');
     
     // Get credentials from environment variables
     const projectId = process.env.FIREBASE_PROJECT_ID;
     const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
     const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n").replace(/"/g, "")?.replace(/\\n/g, '\n');
 
-    console.log('ðŸ“‹ Project ID:', projectId);
-    console.log('ðŸ“‹ Client Email:', clientEmail);
-    console.log('ðŸ“‹ Private Key exists:', !!privateKey);
-    console.log('ðŸ“‹ Private Key length:', privateKey?.length || 0);
+    console.log('Project ID:', projectId);
+    console.log('Client Email:', clientEmail);
+    console.log('Private Key exists:', !!privateKey);
+    console.log('Private Key length:', privateKey?.length || 0);
 
     // Validate credentials
     if (!projectId || !clientEmail || !privateKey) {
-      console.error('âŒ Missing DB Admin credentials');
+      console.error('Œ Missing DB Admin credentials');
       throw new Error('DB Admin credentials not found');
     }
 
@@ -38,9 +38,9 @@ function initFirebaseAdmin() {
       }),
     });
 
-    console.log('âœ… DB Admin initialized successfully');
+    console.log(' DB Admin initialized successfully');
   } catch (error) {
-    console.error('âŒ Failed to initialize DB Admin:', error);
+    console.error('Œ Failed to initialize DB Admin:', error);
     throw error;
   }
 }
@@ -49,20 +49,20 @@ function initFirebaseAdmin() {
 try {
   initFirebaseAdmin();
 } catch (error) {
-  console.error('âŒ DB Admin initialization failed:', error);
+  console.error('Œ DB Admin initialization failed:', error);
 }
 
 export async function POST(request: NextRequest) {
-  console.log('ðŸ“¥ API: Create/Update Driver Account');
+  console.log('API: Create/Update Driver Account');
   
   try {
     // Parse request body
     const body = await request.json();
     const { email, password, driverId, name, phone, vehicleType, numberPlate } = body;
 
-    console.log('ðŸ“§ Email:', email);
-    console.log('ðŸ”‘ Driver ID:', driverId);
-    console.log('ðŸ‘¤ Name:', name);
+    console.log('Email:', email);
+    console.log('Driver ID:', driverId);
+    console.log('Name:', name);
 
     // Validate required fields
     if (!email || !password) {
@@ -86,23 +86,23 @@ export async function POST(request: NextRequest) {
 
     try {
       // Try to get existing user by email
-      console.log('ðŸ” Checking if user exists:', email);
+      console.log('Checking if user exists:', email);
       const userRecord = await auth.getUserByEmail(email);
       uid = userRecord.uid;
-      console.log('âœ… User exists with UID:', uid);
+      console.log(' User exists with UID:', uid);
       
       // Update password
-      console.log('ðŸ”„ Updating password for user:', uid);
+      console.log('Updating password for user:', uid);
       await auth.updateUser(uid, {
         password: password,
         displayName: name || undefined,
       });
-      console.log('âœ… Password updated successfully');
+      console.log(' Password updated successfully');
 
     } catch (error: any) {
       // User not found - create new
       if (error.code === 'auth/user-not-found') {
-        console.log('ðŸ†• Creating new user:', email);
+        console.log('Creating new user:', email);
         const newUser = await auth.createUser({
           email: email,
           password: password,
@@ -110,9 +110,9 @@ export async function POST(request: NextRequest) {
         });
         uid = newUser.uid;
         created = true;
-        console.log('âœ… New user created with UID:', uid);
+        console.log(' New user created with UID:', uid);
       } else {
-        console.error('âŒ DB Auth error:', error);
+        console.error('Œ DB Auth error:', error);
         throw error;
       }
     }
@@ -127,7 +127,7 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error: any) {
-    console.error('âŒ API Error details:', error);
+    console.error('Œ API Error details:', error);
     
     // Return appropriate error response
     return NextResponse.json(
@@ -139,3 +139,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+
